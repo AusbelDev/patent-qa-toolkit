@@ -12,12 +12,32 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.optional-dependencies]
+pdf = [
+    "docling>=2.15",
+    "torch",
+    "torchvision",
+]
+
 [project.scripts]
 patent-qa = "patent_qa.cli:app"
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
 ]
 
 [tool.hatch.build.targets.wheel]

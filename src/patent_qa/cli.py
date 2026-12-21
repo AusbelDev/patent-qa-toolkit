@@ -9,6 +9,7 @@ import typer
 
 from patent_qa.checks import run_docx_pair_audit, run_sdlxliff_audit
 from patent_qa.models import ReportFormat, Severity
+from patent_qa.pdf_prep import PdfExportFormat, PdfPrepDependencyError, prep_pdf
 from patent_qa.report import write_reports
 
 app = typer.Typer(
@@ -119,6 +120,54 @@ def audit_command(
         typer.echo("  Track Changes detected: Yes (w:ins included, w:del excluded)")
     for path in written_paths:
         typer.echo(f"  Wrote report: {path}")
+
+
+@app.command("prep-pdf")
+def prep_pdf_command(
+    pdf_file: Annotated[
+        Path,
+        typer.Argument(
+            help="Path to a patent .pdf file (strictly read-only).",
+        ),
+    ],
+    ocr: Annotated[
+        bool,
+        typer.Option(
+            "--ocr/--no-ocr",
+            help="Enable CPU OCR for scanned PDFs (disabled by default for digital PDFs).",
+        ),
+    ] = False,
+    fmt: Annotated[
+        PdfExportFormat,
+        typer.Option(
+            "--format",
+            "-f",
+            help="Export format: md, docx, or both.",
+        ),
+    ] = PdfExportFormat.MD,
+    output_dir: Annotated[
+        Path,
+        typer.Option(
+            "--output-dir",
+            "-o",
+            help="Directory where converted output file(s) are written.",
+        ),
+    ] = Path("prep_output"),
+) -> None:
+    """Preprocess a patent PDF on CPU into clean Markdown and/or DOCX using Docling."""
+    _require_existing_file(pdf_file, "Input .pdf")
+    if pdf_file.suffix.lower() != ".pdf":
+        raise typer.BadParameter(f"Expected a .pdf file, got: {pdf_file.name}")
+
+    try:
+        result = prep_pdf(pdf_file, output_dir=output_dir, ocr=ocr, fmt=fmt)
+    except PdfPrepDependencyError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"PDF preprocessing complete: {result.input_pdf.name} (OCR={'on' if ocr else 'off'})")
+    for path in result.written_paths:
+        typer.echo(f"  Wrote output: {path}")
 
 
 if __name__ == "__main__":
