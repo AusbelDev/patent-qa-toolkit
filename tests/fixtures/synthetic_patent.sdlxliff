@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2"
+       xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0"
+       version="1.2">
+  <file original="synthetic_hydraulic_valve.docx"
+        source-language="en-US"
+        target-language="es-ES"
+        datatype="x-sdlfilterframework2">
+    <body>
+      <trans-unit id="tu-1">
+        <source>The pressure valve includes a <g id="1">housing 10a</g><x id="2"/> and a movable <ph id="3">{fmt}</ph>piston 12.</source>
+        <seg-source>
+          <mrk mtype="seg" mid="1">The pressure valve includes a <g id="1">housing 10a</g><x id="2"/> and a movable <ph id="3">{fmt}</ph>piston 12.</mrk>
+          <mrk mtype="seg" mid="2">The valve operates at 25 MPa with a total stroke length of 1,250.5 mm.</mrk>
+        </seg-source>
+        <target>
+          <mrk mtype="seg" mid="1">La válvula de presión incluye una <g id="1">carcasa 10b</g><x id="2"/> y un <ph id="3">{fmt}</ph>pistón 12 móvil.</mrk>
+          <mrk mtype="seg" mid="2">La válvula opera a 25 psi con una longitud de carrera total de 1.250,5 mm.</mrk>
+        </target>
+        <sdl:seg-defs>
+          <sdl:seg id="1" conf="Translated"/>
+          <sdl:seg id="2" conf="Translated"/>
+        </sdl:seg-defs>
+      </trans-unit>
+
+      <trans-unit id="tu-2">
+        <source>1. A hydraulic valve assembly comprising a housing 10a and a sealing member 14.</source>
+        <seg-source>
+          <mrk mtype="seg" mid="3">1. A hydraulic valve assembly comprising a housing 10a and a sealing member 14.</mrk>
+          <mrk mtype="seg" mid="4">2. The hydraulic valve assembly according to claim 1, wherein the piston 12 engages the sealing member 14.</mrk>
+        </seg-source>
+        <target>
+          <mrk mtype="seg" mid="3">1. Un conjunto de válvula hidráulica que consiste en una carcasa 10b y un miembro de cierre 14.</mrk>
+          <mrk mtype="seg" mid="4">2. El conjunto de válvula hidráulica según la reivindicación 2, en donde el pistón 12 acopla el miembro de cierre 14.</mrk>
+        </target>
+        <sdl:seg-defs>
+          <sdl:seg id="3" conf="Translated"/>
+          <sdl:seg id="4" conf="Translated"/>
+        </sdl:seg-defs>
+      </trans-unit>
+
+      <trans-unit id="tu-3">
+        <source>FIG. 1 illustrates a cross-sectional view of the valve assembly.</source>
+        <seg-source>
+          <mrk mtype="seg" mid="5">FIG. 1 illustrates a cross-sectional view of the valve assembly.</mrk>
+          <mrk mtype="seg" mid="6">Patent Reference Code: SYN-VALVE-2026.</mrk>
+          <mrk mtype="seg" mid="7">LOCKED-PLACEHOLDER-DO-NOT-TRANSLATE</mrk>
+        </seg-source>
+        <target>
+          <mrk mtype="seg" mid="5"></mrk>
+          <mrk mtype="seg" mid="6">Código de referencia de patente: SYN-VALVE-2026.</mrk>
+          <mrk mtype="seg" mid="7"></mrk>
+        </target>
+        <sdl:seg-defs>
+          <sdl:seg id="5" conf="Draft"/>
+          <sdl:seg id="6" conf="ApprovedSignOff" locked="true"/>
+          <sdl:seg id="7" conf="Draft" locked="true"/>
+        </sdl:seg-defs>
+      </trans-unit>
+
+      <trans-unit id="tu-fallback">
+        <source>The <bpt id="1">&lt;b&gt;</bpt>auxiliary spring 16<ept id="1">&lt;/b&gt;</ept> biases the piston 12.</source>
+        <target>El <bpt id="1">&lt;b&gt;</bpt>resorte auxiliar 16<ept id="1">&lt;/b&gt;</ept> empuja el pistón 12.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

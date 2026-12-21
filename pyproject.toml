@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "patent-qa-toolkit"
+version = "0.1.0"
+description = "CPU-only, local-first QA toolkit for patent and technical translation proofreading alongside Trados Studio 2026."
+requires-python = ">=3.12"
+dependencies = [
+    "lxml>=5.3",
+    "typer>=0.15",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/patent_qa"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    "error:::patent_qa.*",
+]
