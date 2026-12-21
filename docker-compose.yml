@@ -1,0 +1,15 @@
+services:
+  patent-qa:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_PDF: "${INSTALL_PDF:-true}"
+    ports:
+      - "${PATENT_QA_PORT:-8000}:8000"
+    environment:
+      PATENT_QA_MAX_UPLOAD_MB: "${PATENT_QA_MAX_UPLOAD_MB:-25}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    restart: unless-stopped

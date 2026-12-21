@@ -170,5 +170,26 @@ def prep_pdf_command(
         typer.echo(f"  Wrote output: {path}")
 
 
+@app.command("serve")
+def serve_command(
+    host: Annotated[
+        str,
+        typer.Option("--host", help="Host address to bind."),
+    ] = "0.0.0.0",
+    port: Annotated[
+        int,
+        typer.Option("--port", help="Port number to listen on."),
+    ] = 8000,
+    reload: Annotated[
+        bool,
+        typer.Option("--reload", help="Enable auto-reload (development only)."),
+    ] = False,
+) -> None:
+    """Start the local-first FastAPI microservice (for Docker / Coolify / n8n)."""
+    import uvicorn
+
+    uvicorn.run("patent_qa.server:app", host=host, port=port, reload=reload)
+
+
 if __name__ == "__main__":
     app()

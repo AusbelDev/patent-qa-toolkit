@@ -8,8 +8,11 @@ version = "0.1.0"
 description = "CPU-only, local-first QA toolkit for patent and technical translation proofreading alongside Trados Studio 2026."
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115",
     "lxml>=5.3",
+    "python-multipart>=0.0.20",
     "typer>=0.15",
+    "uvicorn[standard]>=0.34",
 ]
 
 [project.optional-dependencies]
@@ -24,6 +27,7 @@ patent-qa = "patent_qa.cli:app"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28",
     "pytest>=8.3",
 ]
 
