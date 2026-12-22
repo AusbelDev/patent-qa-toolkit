@@ -1,41 +1,51 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+
+# --- Builder stage: install dependencies into /app/.venv without persisting caches ---
+FROM python:3.12-slim AS builder
 
 ARG INSTALL_PDF=true
 
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
+ENV UV_COMPILE_BYTECODE=0 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never \
-    PATH="/app/.venv/bin:$PATH"
+    UV_PYTHON_DOWNLOADS=never
 
-# Install minimal runtime shared libs only when CPU-only Docling PDF support is enabled
-RUN if [ "$INSTALL_PDF" = "true" ]; then \
-      apt-get update && apt-get install -y --no-install-recommends \
-        libglib2.0-0 \
-        libgl1 \
-        libgomp1 \
-      && rm -rf /var/lib/apt/lists/*; \
-    fi
-
-# Copy uv binary for reproducible frozen installs
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 COPY src/ ./src/
 
-# uv.lock enforces strictly CPU-only PyTorch wheels (https://download.pytorch.org/whl/cpu) on Linux
-RUN if [ "$INSTALL_PDF" = "true" ]; then \
-      uv sync --frozen --no-dev --extra pdf; \
+# uv.lock enforces strictly CPU-only PyTorch wheels (https://download.pytorch.org/whl/cpu) on Linux.
+# BuildKit cache mount keeps downloaded wheels out of image layers; --no-editable bundles patent_qa into .venv.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "$INSTALL_PDF" = "true" ]; then \
+      uv sync --frozen --no-dev --no-editable --extra pdf; \
     else \
-      uv sync --frozen --no-dev; \
+      uv sync --frozen --no-dev --no-editable; \
     fi
 
-RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser \
-    && chown -R appuser:appuser /app
+# --- Runtime stage: minimal python:3.12-slim without uv, caches, or duplicated chown layers ---
+FROM python:3.12-slim AS runtime
+
+ARG INSTALL_PDF=true
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN if [ "$INSTALL_PDF" = "true" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends \
+        libglib2.0-0 \
+        libgl1 \
+        libgomp1 \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi \
+    && useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
+
+WORKDIR /app
+
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 
 USER appuser
 
