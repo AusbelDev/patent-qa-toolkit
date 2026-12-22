@@ -166,3 +166,56 @@ def test_cli_extract_glossary_sdlxliff_and_docx(tmp_path: Path) -> None:
     assert res2.exit_code == 0, res2.output
     assert out_docx_csv.is_file()
     assert len(load_glossary(out_docx_csv)) > 0
+
+
+def test_extract_glossary_strips_stop_verbs_and_filters_suffix_wrapper_variants(
+    tmp_path: Path,
+) -> None:
+    xml_content = """<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="battery_patent.docx" source-language="en-US" target-language="es-ES" datatype="x">
+    <body>
+      <trans-unit id="1">
+        <source>The cell is housed inside the housing 100 and coupled to the cover plate 200.</source>
+        <target>La celda se aloja en la carcasa 100 y puede acoplarse a la placa de cubierta 200.</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>A recess can form in the housing 100 while the cover plate 200 seals the opening.</source>
+        <target>Un hueco puede formarse en el interior de la carcasa 100 mientras la placa de tapa 200 sella la abertura.</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>The housing 100 supports the current collector 1310.</source>
+        <target>La carcasa 100 soporta el colector de corriente 1310.</target>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>The current collector 1310 connects to the terminal.</source>
+        <target>El colector de corriente 1310 se conecta al terminal.</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>The current collector 1310 extends outward.</source>
+        <target>El saliente colector de corriente 1310 se extiende hacia afuera.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+"""
+    xliff_path = tmp_path / "variants.sdlxliff"
+    xliff_path.write_text(xml_content, encoding="utf-8")
+
+    result = extract_glossary_from_sdlxliff(xliff_path, min_freq=2)
+    by_src = {e.source_term: e for e in result.entries}
+
+    # Anchor 100: 'interior de la carcasa' is a prepositional suffix wrapper of 'carcasa' -> NOT inconsistent!
+    assert by_src["housing"].target_term == "carcasa"
+    assert by_src["housing"].has_inconsistency is False
+    assert "INCONSISTENT_VARIANT" not in by_src["housing"].notes
+
+    # Anchor 200: 'placa de cubierta' vs 'placa de tapa' -> genuine variant -> FLAGGED!
+    assert by_src["cover plate"].has_inconsistency is True
+    assert "INCONSISTENT_VARIANT" in by_src["cover plate"].notes
+    assert "placa de tapa" in by_src["cover plate"].notes
+
+    # Anchor 1310: 'colector de corriente' vs 'saliente colector de corriente' -> different head noun -> FLAGGED!
+    assert by_src["current collector"].target_term == "colector de corriente"
+    assert by_src["current collector"].has_inconsistency is True
+    assert "saliente colector de corriente" in by_src["current collector"].notes

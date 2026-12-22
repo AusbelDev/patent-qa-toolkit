@@ -12,7 +12,7 @@ from patent_qa.checks.glossary import (
     check_glossary_segments,
     load_glossary,
 )
-from patent_qa.models import Segment, Severity
+from patent_qa.models import DocxBlock, Segment, Severity
 from patent_qa.parsers.docx_parser import parse_docx
 from patent_qa.parsers.sdlxliff import parse_sdlxliff
 
@@ -84,3 +84,49 @@ def test_load_glossary_rejects_missing_columns(tmp_path: Path) -> None:
 def test_check_glossary_empty_entries_returns_no_findings() -> None:
     segments = [Segment("1", "Valve housing.", "Carcasa de válvula.")]
     assert check_glossary_segments(segments, [GlossaryEntry("", "", (), "")]) == []
+    # Row with source_term only (both target_term and forbidden_target blank) is also skipped
+    assert check_glossary_segments(segments, [GlossaryEntry("valve", "", (), "draft")]) == []
+
+
+def test_cross_forbidden_conflict_emits_single_info_and_skips_unaligned_docx_spam() -> None:
+    entries = [
+        GlossaryEntry("cover plate", "placa de cubierta", ("tapa",), "Cover term"),
+        GlossaryEntry("lid", "tapa", (), "Valid term for lid"),
+        GlossaryEntry("sealing member", "elemento de sellado", ("miembro de cierre",), ""),
+    ]
+    src_blocks = [
+        DocxBlock("P-001", "The cover plate closes the lid."),
+        DocxBlock("P-002", "A sealing member is installed."),
+    ]
+    tgt_blocks = [
+        DocxBlock("P-001", "La placa de cubierta cierra la tapa."),
+        DocxBlock("P-002", "La tapa tiene un miembro de cierre."),
+    ]
+
+    findings = check_glossary_documents(src_blocks, tgt_blocks, entries)
+    conflicts = [f for f in findings if f.check_type == "GLOSSARY_CONFLICT"]
+    forbidden = [f for f in findings if f.check_type == "GLOSSARY_FORBIDDEN_TERM"]
+
+    assert len(conflicts) == 1
+    assert conflicts[0].severity == Severity.INFO
+    assert "'tapa'" in conflicts[0].message
+
+    # 'tapa' MUST NOT spam GLOSSARY_FORBIDDEN_TERM, while genuine 'miembro de cierre' IS flagged
+    assert len(forbidden) == 1
+    assert "'miembro de cierre'" in forbidden[0].message
+    # Unaligned DOCX forbidden hit leaves source_quote empty (renders as — in Markdown)
+    assert forbidden[0].source_quote == ""
+
+
+def test_spanish_inflection_and_whitespace_matching_for_missing_term() -> None:
+    entries = [
+        GlossaryEntry("sealing member", "elemento  de  sellado", (), ""),
+        GlossaryEntry("current collector", "colector de corriente", (), ""),
+        GlossaryEntry("connection", "conexión", (), ""),
+    ]
+    segments = [
+        Segment("1", "The sealing member works.", "Los elementos de sellados funcionan."),
+        Segment("2", "The current collector connects.", "Los colectores de corriente conectan."),
+        Segment("3", "The connection is tight.", "Las conexiones son herméticas."),
+    ]
+    assert check_glossary_segments(segments, entries) == []

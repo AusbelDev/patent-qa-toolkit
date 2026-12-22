@@ -71,12 +71,32 @@ _PRE_NUMERAL_BOUNDARY_RE = re.compile(
     r"\b(?:"
     r"comprising|comprises|including|includes|having|wherein|whereby|"
     r"characterized\s+by|consisting\s+of|according\s+to|said|such|"
-    r"engages|connects|biases|receives|supports|couples|operates|illustrates|"
+    r"engages|connects|connected|biases|receives|received|supports|supported|"
+    r"couples|coupled|operates|illustrates|houses|housed|forms|formed|forming|"
+    r"extends|extended|extending|disposed|mounted|located|positioned|provided|"
+    r"arranged|attached|fixed|secured|joined|defined|defines|surrounds|covers|seals|"
     r"que\s+comprende|comprende|que\s+incluye|incluye|en\s+donde|donde|"
     r"caracterizad[oa]\s+por|que\s+consiste\s+en|consiste\s+en|de\s+acuerdo\s+con|"
-    r"dich[oa]s?|tales?|acopla|empuja|conecta|soporta|opera|ilustra|"
-    r"and|or|with|between|into|onto|from|through|by|for|to|"
-    r"y|o|con|entre|hacia|mediante|seg[uú]n|para|por"
+    r"dich[oa]s?|tales?|acopla|acoplan|acoplar(?:se)?|acoplad[oa]s?|"
+    r"aloja|alojan|alojar(?:se)?|alojad[oa]s?|"
+    r"forma|forman|formar(?:se)?|formad[oa]s?|"
+    r"dispone|disponen|disponer(?:se)?|dispuest[oa]s?|"
+    r"extiende|extienden|extender(?:se)?|extendid[oa]s?|"
+    r"conecta|conectan|conectar(?:se)?|conectad[oa]s?|"
+    r"fija|fijan|fijar(?:se)?|fijad[oa]s?|"
+    r"sit[uú]a|sit[uú]an|situar(?:se)?|situad[oa]s?|"
+    r"ubica|ubican|ubicar(?:se)?|ubicad[oa]s?|"
+    r"define|definen|definir(?:se)?|definid[oa]s?|"
+    r"encuentra|encuentran|encontrar(?:se)?|"
+    r"presenta|presentan|presentar|tiene|tienen|tener|"
+    r"recibe|reciben|recibir|soporta|soportan|soportar|"
+    r"proporciona|proporcionan|proporcionar|"
+    r"monta|montan|montar(?:se)?|montad[oa]s?|"
+    r"inserta|insertan|insertar(?:se)?|insertad[oa]s?|"
+    r"une|unen|unir(?:se)?|unid[oa]s?|adherid[oa]s?|"
+    r"empuja|ilustra|opera|rodea|rodear|cubre|cubrir|sella|sellar|previst[oa]s?|"
+    r"and|or|with|between|into|onto|from|through|by|for|to|in|on|at|inside|outside|within|"
+    r"y|o|con|entre|hacia|mediante|seg[uú]n|para|por|desde|sobre|bajo|dentro|fuera|en"
     r")\b",
     re.IGNORECASE,
 )
@@ -278,6 +298,215 @@ _ES_STOPWORDS: frozenset[str] = frozenset(
 
 _STOPWORDS: frozenset[str] = _EN_STOPWORDS | _ES_STOPWORDS
 
+# Additional leading patent stop-verbs & prepositions trimmed from extracted numeral phrases.
+_LEADING_STOP_VERBS: frozenset[str] = frozenset(
+    {
+        "a",
+        "al",
+        "de",
+        "del",
+        "en",
+        "para",
+        "por",
+        "con",
+        "sobre",
+        "bajo",
+        "dentro",
+        "fuera",
+        "respecto",
+        "junto",
+        "cerca",
+        "alrededor",
+        "aloja",
+        "alojan",
+        "alojar",
+        "alojarse",
+        "alojado",
+        "alojada",
+        "alojados",
+        "alojadas",
+        "forma",
+        "forman",
+        "formar",
+        "formarse",
+        "formado",
+        "formada",
+        "formados",
+        "formadas",
+        "acopla",
+        "acoplan",
+        "acoplar",
+        "acoplarse",
+        "acoplado",
+        "acoplada",
+        "acoplados",
+        "acopladas",
+        "dispone",
+        "disponen",
+        "disponer",
+        "disponerse",
+        "dispuesto",
+        "dispuesta",
+        "dispuestos",
+        "dispuestas",
+        "extiende",
+        "extienden",
+        "extender",
+        "extenderse",
+        "extendido",
+        "extendida",
+        "conecta",
+        "conectan",
+        "conectar",
+        "conectarse",
+        "conectado",
+        "conectada",
+        "fija",
+        "fijan",
+        "fijar",
+        "fijarse",
+        "fijado",
+        "fijada",
+        "sitúa",
+        "sitúan",
+        "situar",
+        "situarse",
+        "situado",
+        "situada",
+        "ubica",
+        "ubican",
+        "ubicar",
+        "ubicarse",
+        "ubicado",
+        "ubicada",
+        "define",
+        "definen",
+        "definir",
+        "definirse",
+        "definido",
+        "definida",
+        "encuentra",
+        "encuentran",
+        "encontrarse",
+        "presenta",
+        "presentan",
+        "presentar",
+        "tiene",
+        "tienen",
+        "tener",
+        "recibe",
+        "reciben",
+        "recibir",
+        "soporta",
+        "soportan",
+        "soportar",
+        "proporciona",
+        "proporcionan",
+        "proporcionar",
+        "monta",
+        "montan",
+        "montar",
+        "montarse",
+        "montado",
+        "montada",
+        "inserta",
+        "insertan",
+        "insertar",
+        "insertarse",
+        "insertado",
+        "insertada",
+        "une",
+        "unen",
+        "unir",
+        "unirse",
+        "unido",
+        "unida",
+        "adherido",
+        "adherida",
+        "rodea",
+        "rodear",
+        "cubre",
+        "cubrir",
+        "sella",
+        "sellar",
+        "previsto",
+        "prevista",
+        "houses",
+        "housed",
+        "forms",
+        "formed",
+        "forming",
+        "couples",
+        "coupled",
+        "coupling",
+        "extends",
+        "extended",
+        "extending",
+        "disposed",
+        "mounted",
+        "located",
+        "positioned",
+        "provided",
+        "arranged",
+        "attached",
+        "fixed",
+        "secured",
+        "connected",
+        "joined",
+        "received",
+        "supported",
+        "defined",
+        "defines",
+        "surrounds",
+        "covers",
+        "seals",
+        "inside",
+        "outside",
+        "within",
+        "above",
+        "below",
+        "around",
+        "near",
+        "toward",
+        "towards",
+    }
+)
+
+_LEADING_NOISE_WORDS: frozenset[str] = _STOPWORDS | _LEADING_STOP_VERBS
+
+# Prepositional/relational connectors that indicate a spatial wrapper around the canonical term
+# (e.g., "interior de la carcasa" vs "carcasa").
+_PREP_WRAPPER_TOKENS: frozenset[str] = frozenset(
+    {
+        "de",
+        "del",
+        "al",
+        "a",
+        "en",
+        "por",
+        "para",
+        "con",
+        "sobre",
+        "bajo",
+        "hacia",
+        "desde",
+        "entre",
+        "of",
+        "in",
+        "on",
+        "at",
+        "to",
+        "from",
+        "for",
+        "with",
+        "by",
+    }
+)
+
+_ARTICLE_TOKENS: frozenset[str] = frozenset(
+    {"el", "la", "los", "las", "un", "una", "unos", "unas", "the", "a", "an", "said", "dicho", "dicha"}
+)
+
 _EXCLUDED_LABELS: frozenset[str] = frozenset(
     {"fig", "figs", "figure", "figures", "figura", "figuras", "claim", "claims", "reivindicación", "reivindicaciones"}
 )
@@ -334,23 +563,69 @@ def _normalize_word(word: str) -> str:
 
 
 def _clean_phrase_tokens(tokens: Sequence[str], *, max_words: int = 5) -> str:
-    """Trim leading/trailing stopwords and cap length to 1..max_words."""
+    """Trim leading/trailing stopwords and stop-verbs, and cap length to 1..max_words."""
     cleaned = [_normalize_word(t) for t in tokens if len(t) >= 2 or t.lower() in {"a", "e", "o", "y"}]
-    while cleaned and cleaned[0].lower() in _STOPWORDS:
+    while cleaned and cleaned[0].lower() in _LEADING_NOISE_WORDS:
         cleaned.pop(0)
     while cleaned and cleaned[-1].lower() in _STOPWORDS:
         cleaned.pop()
     if len(cleaned) > max_words:
         cleaned = cleaned[-max_words:]
-        while cleaned and cleaned[0].lower() in _STOPWORDS:
+        while cleaned and cleaned[0].lower() in _LEADING_NOISE_WORDS:
             cleaned.pop(0)
     if not cleaned:
         return ""
     if len(cleaned) == 1 and (len(cleaned[0]) < 3 or cleaned[0].lower() in _EXCLUDED_LABELS):
         return ""
-    if all(w.lower() in _STOPWORDS for w in cleaned):
+    if all(w.lower() in _LEADING_NOISE_WORDS for w in cleaned):
         return ""
     return " ".join(cleaned)
+
+
+def _singular_stem(word: str) -> str:
+    w = word.lower()
+    if len(w) >= 5 and w.endswith("iones"):
+        return w[:-5] + "ión"
+    if len(w) >= 5 and w.endswith("es") and w[-3] in "lrndz":
+        return w[:-2]
+    if len(w) >= 4 and w.endswith("s"):
+        return w[:-1]
+    return w
+
+
+def _is_non_variant_extension(variant: str, canonical: str) -> bool:
+    """Return True if variant is a trivial inflection or prepositional wrapper of canonical.
+
+    Examples returning True (NOT an inconsistency):
+      - "interior de la carcasa" vs "carcasa" (prepositional suffix wrapper)
+      - "extremo del pistón" vs "pistón" (prepositional suffix wrapper)
+      - "carcasas" vs "carcasa" (plural inflection)
+
+    Examples returning False (genuine inconsistency):
+      - "placa de tapa" vs "placa de cubierta"
+      - "saliente colector de corriente" vs "colector de corriente" (different head noun)
+    """
+    v_tokens = variant.lower().split()
+    c_tokens = canonical.lower().split()
+    if not v_tokens or not c_tokens:
+        return True
+
+    # Trivial singular/plural equivalence
+    if [_singular_stem(w) for w in v_tokens] == [_singular_stem(w) for w in c_tokens]:
+        return True
+
+    # Prepositional/relational wrapper ending with canonical (e.g., "... de la <canonical>", "... del <canonical>")
+    if len(v_tokens) > len(c_tokens):
+        tail = v_tokens[-len(c_tokens) :]
+        if [_singular_stem(w) for w in tail] == [_singular_stem(w) for w in c_tokens]:
+            prefix = v_tokens[: -len(c_tokens)]
+            # Strip optional article(s) right before canonical; require a prepositional bridge before it.
+            while prefix and prefix[-1] in _ARTICLE_TOKENS:
+                prefix.pop()
+            if prefix and prefix[-1] in _PREP_WRAPPER_TOKENS:
+                return True
+
+    return False
 
 
 def extract_numeral_anchored_phrases(text: str) -> list[tuple[str, str]]:
@@ -405,11 +680,11 @@ def _extract_candidate_ngrams(text: str) -> list[str]:
         for n in (2, 3, 4):
             for i in range(0, n_tok - n + 1):
                 span = tokens[i : i + n]
-                if span[0].lower() in _STOPWORDS or span[-1].lower() in _STOPWORDS:
+                if span[0].lower() in _LEADING_NOISE_WORDS or span[-1].lower() in _STOPWORDS:
                     continue
                 if any(len(w) < 2 for w in span):
                     continue
-                if all(w.lower() in _STOPWORDS for w in span):
+                if all(w.lower() in _LEADING_NOISE_WORDS for w in span):
                     continue
                 found.append(" ".join(span))
 
@@ -459,7 +734,11 @@ def _build_strategy1_entries(
 
         src_total = sum(src_counter.values())
         tgt_total = sum(tgt_counter.values())
-        minority_tgt = tgt_ranked[1:]
+        minority_tgt = [
+            (phrase, cnt)
+            for phrase, cnt in tgt_ranked[1:]
+            if not _is_non_variant_extension(phrase, primary_tgt)
+        ]
         has_inconsistency = len(minority_tgt) > 0
 
         note_parts: list[str] = []

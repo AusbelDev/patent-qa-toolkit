@@ -11,8 +11,8 @@ from typer.testing import CliRunner
 
 from patent_qa.checks import run_docx_pair_audit, run_sdlxliff_audit
 from patent_qa.cli import app
-from patent_qa.models import Severity
-from patent_qa.report import render_csv, render_markdown
+from patent_qa.models import AuditReport, Finding, Severity
+from patent_qa.report import format_compact_snippet, render_csv, render_markdown
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 SYNTHETIC_SDLXLIFF = FIXTURES_DIR / "synthetic_patent.sdlxliff"
@@ -150,3 +150,50 @@ def test_cli_audit_rejects_invalid_argument_combinations(tmp_path: Path) -> None
     # Missing --target
     res_half = runner.invoke(app, ["audit", "--source", str(SYNTHETIC_EN_DOCX)])
     assert res_half.exit_code != 0
+
+
+def test_report_compact_bolded_snippets_and_doc_location_lists() -> None:
+    long_para = (
+        "[P-042] "
+        + "In an illustrative embodiment of the battery module described herein, "
+        + "a plurality of cylindrical cells are arranged side by side inside a rigid enclosure "
+        + "such that the busbar contacts the saliente corriente1300 near the upper manifold "
+        + "and provides an electrically conductive path toward the external output terminal "
+        + "under thermal cycling conditions in industrial environments."
+    )
+    finding_attached = Finding(
+        severity=Severity.NUMERAL_MISMATCH,
+        check_type="NUMERAL_MISSING_SPACE",
+        location_id="P-042",
+        source_quote="",
+        target_quote=long_para,
+        message="Missing space before reference numeral: 'corriente1300' (expected 'corriente 1300').",
+    )
+    finding_doc = Finding(
+        severity=Severity.NUMERAL_MISMATCH,
+        check_type="NUMERAL_FREQUENCY_DIFF",
+        location_id="DOC",
+        source_quote="Source: [P-069, P-074]",
+        target_quote="Target: [P-067, P-072]",
+        message="Document-wide count mismatch for reference numeral '1300': source=2, target=1.",
+    )
+    report = AuditReport(
+        input_description="en.docx -> es.docx",
+        total_segments=20,
+        findings=[finding_attached, finding_doc],
+    )
+
+    snippet = format_compact_snippet(long_para, ["corriente1300"], max_len=140, bold=True)
+    assert snippet.startswith("[P-042] …")
+    assert "**corriente1300**" in snippet
+    assert len(snippet) < 170
+
+    md = render_markdown(report)
+    assert "**corriente1300**" in md
+    assert "Source: [P-069, P-074]" in md
+    assert "Target: [P-067, P-072]" in md
+    assert "under thermal cycling conditions in industrial environments" not in md
+
+    csv_text = render_csv(report)
+    assert "**corriente1300**" not in csv_text
+    assert "corriente1300" in csv_text
