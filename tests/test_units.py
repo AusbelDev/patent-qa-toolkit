@@ -71,3 +71,14 @@ def test_check_units_handles_unicode_micro_percent_temp_and_number_change() -> N
     assert len(findings) == 2
     assert all(f.severity == Severity.UNIT_OR_MATH for f in findings)
     assert all(f.check_type == "NUMBER_MISMATCH" for f in findings)
+
+
+def test_check_units_es_to_en_ambiguous_three_digit_separators() -> None:
+    # Spanish source -> English target:
+    # "1.250 mm" (1250) -> "1250 mm" and "1,250 mm" (1.25) -> "1.25 mm" MUST NOT false-positive.
+    es_to_en_segments = [
+        Segment("1", "La longitud es de 1.250 mm.", "The length is 1250 mm."),
+        Segment("2", "El espesor es de 1,250 mm.", "The thickness is 1.25 mm."),
+        Segment("3", "La carrera es de 1.250,5 mm a 25 MPa.", "The stroke is 1,250.5 mm at 25 MPa."),
+    ]
+    assert check_units_segments(es_to_en_segments, source_locale="es", target_locale="en") == []

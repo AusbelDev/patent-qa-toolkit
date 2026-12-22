@@ -82,6 +82,14 @@ class ReportFormat(StrEnum):
     BOTH = "both"
 
 
+class LanguageDirection(StrEnum):
+    """Supported translation language directions for locale-sensitive QA checks."""
+
+    AUTO = "auto"
+    EN_ES = "en-es"
+    ES_EN = "es-en"
+
+
 @dataclass(frozen=True, slots=True)
 class AuditReport:
     """Aggregated QA audit result ready for Markdown/CSV/JSON rendering."""
@@ -117,6 +125,8 @@ class SdlxliffParseResult:
 
     segments: list[Segment] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    source_language: str | None = None
+    target_language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

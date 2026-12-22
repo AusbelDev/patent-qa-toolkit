@@ -25,6 +25,8 @@ def test_parse_sdlxliff_is_strictly_read_only() -> None:
 
 def test_parse_sdlxliff_extracts_segments_and_metadata() -> None:
     result = parse_sdlxliff(SYNTHETIC_SDLXLIFF)
+    assert result.source_language == "en-US"
+    assert result.target_language == "es-ES"
     by_id = {seg.segment_id: seg for seg in result.segments}
 
     assert [seg.segment_id for seg in result.segments] == [
@@ -124,3 +126,25 @@ def test_parse_sdlxliff_nested_mrk_inside_g_and_translate_no(tmp_path: Path) -> 
     assert result.segments[1].segment_id == "tu-nolock"
     assert result.segments[1].is_locked is True
     assert result.findings == []
+
+
+def test_sdlxliff_audit_auto_detects_es_to_en_language_direction(tmp_path: Path) -> None:
+    from patent_qa.checks import run_sdlxliff_audit
+
+    es_en_xml = """<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="patente_es.docx" source-language="es-ES" target-language="en-US" datatype="x">
+    <body>
+      <trans-unit id="1">
+        <source>La carrera de la válvula 10a es de 1.250 mm con tolerancia de 1,250 mm.</source>
+        <target>The stroke of valve 10a is 1250 mm with a tolerance of 1.25 mm.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+"""
+    xliff_path = tmp_path / "es_to_en.sdlxliff"
+    xliff_path.write_text(es_en_xml, encoding="utf-8")
+
+    report = run_sdlxliff_audit(xliff_path)
+    assert report.findings == []

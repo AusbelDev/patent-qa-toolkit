@@ -8,7 +8,7 @@ from typing import Annotated
 import typer
 
 from patent_qa.checks import run_docx_pair_audit, run_sdlxliff_audit
-from patent_qa.models import ReportFormat, Severity
+from patent_qa.models import LanguageDirection, ReportFormat, Severity
 from patent_qa.pdf_prep import PdfExportFormat, PdfPrepDependencyError, prep_pdf
 from patent_qa.report import write_reports
 
@@ -69,6 +69,14 @@ def audit_command(
             help="Report output format: md, csv, or both.",
         ),
     ] = ReportFormat.BOTH,
+    direction: Annotated[
+        LanguageDirection,
+        typer.Option(
+            "--direction",
+            "-d",
+            help="Language direction for locale number checks: auto (detects .sdlxliff), en-es, or es-en.",
+        ),
+    ] = LanguageDirection.AUTO,
     output_dir: Annotated[
         Path,
         typer.Option(
@@ -98,13 +106,15 @@ def audit_command(
 
     if sdlxliff is not None:
         _require_existing_file(sdlxliff, "Input .sdlxliff")
-        report = run_sdlxliff_audit(sdlxliff, glossary_path=glossary)
+        report = run_sdlxliff_audit(sdlxliff, glossary_path=glossary, direction=direction)
         stem = sdlxliff.stem
     else:
         assert source is not None and target is not None
         _require_existing_file(source, "Source .docx")
         _require_existing_file(target, "Target .docx")
-        report = run_docx_pair_audit(source, target, glossary_path=glossary)
+        report = run_docx_pair_audit(
+            source, target, glossary_path=glossary, direction=direction
+        )
         stem = f"{source.stem}_vs_{target.stem}"
 
     written_paths = write_reports(report, output_dir=output_dir, stem=stem, fmt=fmt)

@@ -105,6 +105,43 @@ def test_audit_paired_docx_with_track_changes_and_zero_temp_leftovers(tmp_path: 
     assert list(tmp_path.iterdir()) == []
 
 
+def test_audit_direction_es_en_and_invalid_direction_400(tmp_path: Path) -> None:
+    client = TestClient(create_app(temp_root=tmp_path))
+
+    # Swapped ES -> EN paired docx with explicit direction=es-en succeeds cleanly
+    with SYNTHETIC_ES_DOCX.open("rb") as es_fh, SYNTHETIC_EN_DOCX.open("rb") as en_fh:
+        resp = client.post(
+            "/audit",
+            files={
+                "source_docx": (
+                    "synthetic_patent_es.docx",
+                    es_fh,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ),
+                "target_docx": (
+                    "synthetic_patent_en.docx",
+                    en_fh,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ),
+            },
+            data={"direction": "es-en"},
+        )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["counts_by_severity"]["UNIT_OR_MATH"] == 1
+    assert list(tmp_path.iterdir()) == []
+
+    # Invalid direction returns 400 and leaves zero temp files
+    with SYNTHETIC_SDLXLIFF.open("rb") as xliff_fh:
+        bad = client.post(
+            "/audit",
+            files={"sdlxliff": ("synthetic_patent.sdlxliff", xliff_fh, "application/xml")},
+            data={"direction": "fr-de"},
+        )
+    assert bad.status_code == 400
+    assert "Invalid language direction" in bad.json()["detail"]
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_audit_rejects_invalid_inputs_and_cleans_temp_files(tmp_path: Path) -> None:
     client = TestClient(create_app(temp_root=tmp_path))
 

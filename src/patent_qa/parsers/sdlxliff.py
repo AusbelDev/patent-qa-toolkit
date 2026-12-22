@@ -91,6 +91,10 @@ def parse_sdlxliff(path: str | Path) -> SdlxliffParseResult:
         tree = etree.parse(fh, parser=parser)
 
     root = tree.getroot()
+    file_el = root.find(f"{{{XLIFF_NS}}}file")
+    source_language = file_el.get("source-language") if file_el is not None else None
+    target_language = file_el.get("target-language") if file_el is not None else None
+
     segments: list[Segment] = []
     findings: list[Finding] = []
 
@@ -181,4 +185,9 @@ def parse_sdlxliff(path: str | Path) -> SdlxliffParseResult:
                     )
                 )
 
-    return SdlxliffParseResult(segments=segments, findings=findings)
+    return SdlxliffParseResult(
+        segments=segments,
+        findings=findings,
+        source_language=source_language,
+        target_language=target_language,
+    )

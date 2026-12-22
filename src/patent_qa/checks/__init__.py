@@ -17,25 +17,59 @@ from patent_qa.checks.numerals import (
     extract_reference_numerals,
 )
 from patent_qa.checks.units import (
+    LocaleHint,
     check_units_documents,
     check_units_segments,
     extract_quantities,
     normalize_number,
 )
-from patent_qa.models import AuditReport, Finding, Severity
+from patent_qa.models import AuditReport, Finding, LanguageDirection, Severity
 from patent_qa.parsers.docx_parser import parse_docx
 from patent_qa.parsers.sdlxliff import parse_sdlxliff
+
+
+def _locale_from_lang_code(lang_code: str | None, fallback: LocaleHint) -> LocaleHint:
+    if not lang_code:
+        return fallback
+    prefix = lang_code.strip().lower().split("-", 1)[0].split("_", 1)[0]
+    if prefix == "es":
+        return "es"
+    if prefix == "en":
+        return "en"
+    return fallback
+
+
+def _resolve_locales(
+    direction: LanguageDirection,
+    source_lang: str | None = None,
+    target_lang: str | None = None,
+) -> tuple[LocaleHint, LocaleHint]:
+    if direction == LanguageDirection.EN_ES:
+        return ("en", "es")
+    if direction == LanguageDirection.ES_EN:
+        return ("es", "en")
+    return (
+        _locale_from_lang_code(source_lang, "en"),
+        _locale_from_lang_code(target_lang, "es"),
+    )
 
 
 def run_sdlxliff_audit(
     sdlxliff_path: str | Path,
     glossary_path: str | Path | None = None,
+    *,
+    direction: LanguageDirection = LanguageDirection.AUTO,
 ) -> AuditReport:
     """Run all patent QA checks on a Trados .sdlxliff file (strictly read-only)."""
     path = Path(sdlxliff_path)
     parsed = parse_sdlxliff(path)
     segments = parsed.segments
     locked_count = sum(1 for seg in segments if seg.is_locked)
+    source_locale, target_locale = _resolve_locales(
+        direction,
+        source_lang=parsed.source_language,
+        target_lang=parsed.target_language,
+    )
 
     findings: list[Finding] = list(parsed.findings)
     if locked_count > 0:
@@ -52,7 +86,13 @@ def run_sdlxliff_audit(
 
     findings.extend(check_claims_segments(segments))
     findings.extend(check_numerals_segments(segments))
-    findings.extend(check_units_segments(segments))
+    findings.extend(
+        check_units_segments(
+            segments,
+            source_locale=source_locale,
+            target_locale=target_locale,
+        )
+    )
 
     if glossary_path is not None:
         entries = load_glossary(glossary_path)
@@ -73,10 +113,13 @@ def run_docx_pair_audit(
     source_path: str | Path,
     target_path: str | Path,
     glossary_path: str | Path | None = None,
+    *,
+    direction: LanguageDirection = LanguageDirection.EN_ES,
 ) -> AuditReport:
     """Run all patent QA checks on paired source and target .docx files (strictly read-only)."""
     src_path = Path(source_path)
     tgt_path = Path(target_path)
+    source_locale, target_locale = _resolve_locales(direction)
 
     src_parsed = parse_docx(src_path)
     tgt_parsed = parse_docx(tgt_path)
@@ -107,7 +150,14 @@ def run_docx_pair_audit(
 
     findings.extend(check_claims_documents(src_parsed.blocks, tgt_parsed.blocks))
     findings.extend(check_numerals_documents(src_parsed.blocks, tgt_parsed.blocks))
-    findings.extend(check_units_documents(src_parsed.blocks, tgt_parsed.blocks))
+    findings.extend(
+        check_units_documents(
+            src_parsed.blocks,
+            tgt_parsed.blocks,
+            source_locale=source_locale,
+            target_locale=target_locale,
+        )
+    )
 
     if glossary_path is not None:
         entries = load_glossary(glossary_path)

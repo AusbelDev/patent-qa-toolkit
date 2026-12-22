@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from patent_qa import __version__
 from patent_qa.checks import run_docx_pair_audit, run_sdlxliff_audit
-from patent_qa.models import AuditReport
+from patent_qa.models import AuditReport, LanguageDirection
 from patent_qa.pdf_prep import PdfExportFormat, PdfPrepDependencyError, prep_pdf
 from patent_qa.report import render_csv, render_markdown
 
@@ -91,6 +91,20 @@ def _parse_query_bool(raw: str | None) -> bool:
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=f"Invalid boolean value for 'ocr': {raw!r}",
     )
+
+
+def _parse_direction(raw: str | None) -> LanguageDirection:
+    if not raw or not raw.strip():
+        return LanguageDirection.AUTO
+    norm = raw.strip().lower()
+    try:
+        return LanguageDirection(norm)
+    except ValueError as exc:
+        valid = ", ".join(d.value for d in LanguageDirection)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid language direction {raw!r}. Expected one of: {valid}.",
+        ) from exc
 
 
 async def _save_upload_strict(
@@ -194,10 +208,12 @@ def create_app(
 
     @api.post("/audit", response_model=AuditResponse)
     async def audit_endpoint(
+        request: Request,
         sdlxliff: UploadFile | None = File(default=None),
         source_docx: UploadFile | None = File(default=None),
         target_docx: UploadFile | None = File(default=None),
         glossary_csv: UploadFile | None = File(default=None),
+        direction_form: str | None = Form(default=None, alias="direction"),
     ) -> AuditResponse:
         using_sdlxliff = sdlxliff is not None
         using_docx = source_docx is not None or target_docx is not None
@@ -206,6 +222,11 @@ def create_app(
         tmp_dir = Path(tempfile.mkdtemp(prefix="patent_qa_audit_", dir=tmp_parent))
 
         try:
+            direction = _parse_direction(
+                direction_form
+                if direction_form is not None
+                else request.query_params.get("direction")
+            )
             if using_sdlxliff and using_docx:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -242,7 +263,11 @@ def create_app(
                 )
                 display_name = _safe_display_name(sdlxliff.filename, "input.sdlxliff")
                 try:
-                    report = run_sdlxliff_audit(xliff_path, glossary_path=glossary_path)
+                    report = run_sdlxliff_audit(
+                        xliff_path,
+                        glossary_path=glossary_path,
+                        direction=direction,
+                    )
                 except (ValueError, etree.XMLSyntaxError) as exc:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
@@ -268,7 +293,12 @@ def create_app(
             src_name = _safe_display_name(source_docx.filename, "source.docx")
             tgt_name = _safe_display_name(target_docx.filename, "target.docx")
             try:
-                report = run_docx_pair_audit(src_path, tgt_path, glossary_path=glossary_path)
+                report = run_docx_pair_audit(
+                    src_path,
+                    tgt_path,
+                    glossary_path=glossary_path,
+                    direction=direction,
+                )
             except (ValueError, etree.XMLSyntaxError, zipfile.BadZipFile) as exc:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,

@@ -90,6 +90,7 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
     fields_by_label = {f["fieldLabel"]: f for f in fields}
     assert set(fields_by_label.keys()) == {
         "mode",
+        "direction",
         "primary_file",
         "target_docx",
         "glossary_csv",
@@ -97,6 +98,9 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
     }
     mode_options = [opt["option"] for opt in fields_by_label["mode"]["fieldOptions"]["values"]]
     assert mode_options == ["Audit SDLXLIFF", "Audit Paired DOCX", "Prep PDF"]
+    dir_options = [opt["option"] for opt in fields_by_label["direction"]["fieldOptions"]["values"]]
+    assert "EN -> ES" in dir_options and "ES -> EN" in dir_options
+    assert fields_by_label["direction"]["requiredField"] is False
     assert fields_by_label["primary_file"]["fieldType"] == "file"
     assert fields_by_label["primary_file"]["requiredField"] is True
     assert fields_by_label["target_docx"]["requiredField"] is False
@@ -139,6 +143,14 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
         for bp in params["bodyParameters"]["parameters"]:
             if bp["parameterType"] == "formBinaryData":
                 assert bp["inputDataFieldName"] in {"primary_file", "target_docx", "glossary_csv"}
+
+        if expected_path == "/audit":
+            form_names = {
+                bp["name"]
+                for bp in params["bodyParameters"]["parameters"]
+                if bp["parameterType"] == "formData"
+            }
+            assert "direction" in form_names
 
         # Must wire both success (main[0]) and error (main[1]) outputs
         out_branches = wf["connections"][node_name]["main"]

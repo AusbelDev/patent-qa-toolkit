@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TRADOS_REGEX_MD = REPO_ROOT / "trados" / "patent_qa_regex.md"
 SYNTHETIC_SDLXLIFF = Path(__file__).parent / "fixtures" / "synthetic_patent.sdlxliff"
 
-_RULE_HEADER_RE = re.compile(r"^###\s+`([A-Z]+-\d+)`\s+—\s+(.+)$")
+_RULE_HEADER_RE = re.compile(r"^###\s+`([A-Z]+(?:-[A-Z]+)*-\d+)`\s+—\s+(.+)$")
 _FIELD_RE = re.compile(r"^-\s+\*\*(.+?):\*\*\s+`(.*)`$")
 
 
@@ -137,6 +137,13 @@ def test_all_trados_regex_patterns_exist_and_compile() -> None:
         "MOD-01",
         "MOD-02",
         "MOD-03",
+        "CLM-ESEN-01",
+        "CLM-ESEN-02",
+        "CLM-ESEN-03",
+        "UNIT-ESEN-01",
+        "MOD-ESEN-01",
+        "MOD-ESEN-02",
+        "MOD-ESEN-03",
     }
     assert expected_ids.issubset(rules.keys())
 
@@ -256,6 +263,108 @@ def test_trados_rules_cover_parenthetical_ranges_spacing_and_modals() -> None:
             rules["MOD-03"],
             "The seal should be inspected periodically.",
             "El sello debería inspeccionarse periódicamente.",
+        )
+        is False
+    )
+
+
+def test_trados_mirrored_es_to_en_rules() -> None:
+    rules = _parse_trados_rules(TRADOS_REGEX_MD)
+
+    # CLM-ESEN-01 & CLM-ESEN-03: Singular ES -> EN dependency + English self-reference
+    assert (
+        _triggers_trados_rule(
+            rules["CLM-ESEN-01"],
+            "2. El conjunto según la reivindicación 1.",
+            "2. The assembly according to claim 2.",
+        )
+        is True
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["CLM-ESEN-01"],
+            "2. El conjunto según la reivindicación 1.",
+            "2. The assembly according to claim 1.",
+        )
+        is False
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["CLM-ESEN-03"],
+            "2. El conjunto según la reivindicación 1.",
+            "2. The assembly according to claim 2.",
+        )
+        is True
+    )
+
+    # CLM-ESEN-02: Range ES -> EN
+    assert (
+        _triggers_trados_rule(
+            rules["CLM-ESEN-02"],
+            "El dispositivo según las reivindicaciones 1 a 3.",
+            "The device according to claims 1 to 4.",
+        )
+        is True
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["CLM-ESEN-02"],
+            "El dispositivo según las reivindicaciones 1 a 3.",
+            "The device according to claims 1 to 3.",
+        )
+        is False
+    )
+
+    # UNIT-ESEN-01: Untranslated ES thousands/decimal in EN target
+    assert _triggers_trados_rule(rules["UNIT-ESEN-01"], "1.250,5 mm", "1.250,5 mm") is True
+    assert _triggers_trados_rule(rules["UNIT-ESEN-01"], "1.250,5 mm", "1,250.5 mm") is False
+
+    # MOD-ESEN-01..03: Spanish modals -> English modals
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-01"],
+            "La válvula deberá cerrarse automáticamente.",
+            "The valve may close automatically.",
+        )
+        is True
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-01"],
+            "La válvula deberá cerrarse automáticamente.",
+            "The valve shall close automatically.",
+        )
+        is False
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-02"],
+            "La carcasa puede incluir un resorte.",
+            "The housing must include a spring.",
+        )
+        is True
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-02"],
+            "La carcasa puede incluir un resorte.",
+            "The housing may include a spring.",
+        )
+        is False
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-03"],
+            "El sello debería inspeccionarse periódicamente.",
+            "The seal is inspected periodically.",
+        )
+        is True
+    )
+    assert (
+        _triggers_trados_rule(
+            rules["MOD-ESEN-03"],
+            "El sello debería inspeccionarse periódicamente.",
+            "The seal should be inspected periodically.",
         )
         is False
     )

@@ -36,6 +36,24 @@
               "requiredField": true
             },
             {
+              "fieldLabel": "direction",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Auto (detect SDLXLIFF / default EN -> ES)"
+                  },
+                  {
+                    "option": "EN -> ES"
+                  },
+                  {
+                    "option": "ES -> EN"
+                  }
+                ]
+              },
+              "requiredField": false
+            },
+            {
               "fieldLabel": "primary_file",
               "fieldType": "file",
               "multipleFiles": false,
@@ -261,6 +279,11 @@
               "parameterType": "formBinaryData",
               "name": "glossary_csv",
               "inputDataFieldName": "glossary_csv"
+            },
+            {
+              "parameterType": "formData",
+              "name": "direction",
+              "value": "={{ $json.direction === 'ES -> EN' ? 'es-en' : ($json.direction === 'EN -> ES' ? 'en-es' : 'auto') }}"
             }
           ]
         },
@@ -290,6 +313,11 @@
               "parameterType": "formBinaryData",
               "name": "sdlxliff",
               "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formData",
+              "name": "direction",
+              "value": "={{ $json.direction === 'ES -> EN' ? 'es-en' : ($json.direction === 'EN -> ES' ? 'en-es' : 'auto') }}"
             }
           ]
         },
@@ -329,6 +357,11 @@
               "parameterType": "formBinaryData",
               "name": "glossary_csv",
               "inputDataFieldName": "glossary_csv"
+            },
+            {
+              "parameterType": "formData",
+              "name": "direction",
+              "value": "={{ $json.direction === 'ES -> EN' ? 'es-en' : ($json.direction === 'EN -> ES' ? 'en-es' : 'auto') }}"
             }
           ]
         },
@@ -363,6 +396,11 @@
               "parameterType": "formBinaryData",
               "name": "target_docx",
               "inputDataFieldName": "target_docx"
+            },
+            {
+              "parameterType": "formData",
+              "name": "direction",
+              "value": "={{ $json.direction === 'ES -> EN' ? 'es-en' : ($json.direction === 'EN -> ES' ? 'en-es' : 'auto') }}"
             }
           ]
         },

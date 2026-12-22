@@ -130,3 +130,65 @@ Ready-to-import regular expression rules for **Trados Studio 2026** designed to 
 - **RegEx Source:** `\bshould\b`
 - **RegEx Target:** `\b(?:deber[ií]a|deber[ií]an|conviene|preferiblemente|se\s+recomienda)\b`
 - **Purpose:** Flags segments where `should` is translated without an appropriate Spanish advisory/preferred phrasing.
+
+---
+
+## 5. Mirrored ES → EN Patent QA Rules (Spanish Source → English Target)
+
+Import `NUM-01..03` and `UNIT-01` above (they are bidirectional) together with the ES → EN rules below for Spanish-to-English patent projects.
+
+### `CLM-ESEN-01` — Singular Claim Dependency Number Mismatch (ES → EN)
+- **Condition:** `Grouped search expression - report if source matches but not target`
+- **Severity:** `Error`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `\b(?:seg[uú]n|de)\s+la\s+reivindicaci[oó]n\s+(\d+)\b`
+- **RegEx Target:** `\b(?:according\s+to|of)\s+claim\s+$1\b`
+- **Purpose:** Flags when a Spanish singular dependency (`según la reivindicación 1`) does not cite the matching English claim number (`according to claim 1` / `of claim 1`).
+
+### `CLM-ESEN-02` — Multiple / Range Claim Dependency Mismatch (ES → EN)
+- **Condition:** `Grouped search expression - report if source matches but not target`
+- **Severity:** `Error`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `\breivindicaciones\s+(\d+)\s+(?:a|al|hasta|-)\s+(\d+)\b`
+- **RegEx Target:** `\bclaims\s+$1\s+(?:to|through|-)\s+$2\b`
+- **Purpose:** Verifies ES → EN claim range bounds (`reivindicaciones 1 a 3` → `claims 1 to 3`).
+
+### `CLM-ESEN-03` — Self-Referencing Claim Detected in English Target
+- **Condition:** `Report if target matches (target check only)`
+- **Severity:** `Error`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `(none)`
+- **RegEx Target:** `^\s*(\d+)\.\s+.*\bclaim\s+\1\b`
+- **Purpose:** Immediately flags a claim whose English translation cites its own claim number (e.g., `2. ... according to claim 2`).
+
+### `UNIT-ESEN-01` — Untranslated Spanish Thousands/Decimal Format in English Target
+- **Condition:** `Report if target matches (target check only)`
+- **Severity:** `Warning`
+- **Ignore Case:** `No`
+- **RegEx Source:** `(none)`
+- **RegEx Target:** `(?<!\d)\d{1,3}(?:\.\d{3})+,\d+(?!\d)`
+- **Purpose:** Catches Spanish-formatted numbers such as `1.250,5` left unlocalized in English target segments (where `1,250.5` is expected).
+
+### `MOD-ESEN-01` — Mandatory `deberá` / `debe` Weakened to Permissive in English Target
+- **Condition:** `Report if both target and source match`
+- **Severity:** `Error`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `\b(?:deber[aá]|deber[aá]n|debe|deben|ha\s+de)\b`
+- **RegEx Target:** `\b(?:may|might|could)\b`
+- **Purpose:** Prevents weakening mandatory Spanish obligations (`deberá` / `debe`) into permissive English (`may` / `could`).
+
+### `MOD-ESEN-02` — Permissive `puede` / `podrá` Strengthened to Mandatory in English Target
+- **Condition:** `Report if both target and source match`
+- **Severity:** `Error`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `\b(?:puede|pueden|podr[aá]|podr[aá]n)\b`
+- **RegEx Target:** `\b(?:shall|must)\b`
+- **Purpose:** Prevents narrowing permissive Spanish language (`puede` / `podrá`) into mandatory English obligation (`shall` / `must`).
+
+### `MOD-ESEN-03` — Advisory `debería` Missing Advisory Equivalent in English Target
+- **Condition:** `Report if source matches but not target`
+- **Severity:** `Warning`
+- **Ignore Case:** `Yes`
+- **RegEx Source:** `\b(?:deber[ií]a|deber[ií]an)\b`
+- **RegEx Target:** `\b(?:should|preferably|ought\s+to)\b`
+- **Purpose:** Flags segments where Spanish `debería` lacks an English advisory/preferred equivalent.
