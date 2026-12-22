@@ -103,20 +103,25 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
     assert fields_by_label["glossary_csv"]["requiredField"] is False
     assert fields_by_label["enable_ocr"]["fieldType"] == "checkbox"
 
-    # 2. Verify Switch node has 3 outputs matching the 3 modes
+    # 2. Verify Switch node routes all modes cleanly (including optional glossary branches)
     switch_node = by_name["Route by Mode"]
     rules = switch_node["parameters"]["rules"]["values"]
     assert [r["outputKey"] for r in rules] == [
+        "Audit SDLXLIFF + Glossary",
         "Audit SDLXLIFF",
+        "Audit Paired DOCX + Glossary",
         "Audit Paired DOCX",
         "Prep PDF",
     ]
     switch_edges = wf["connections"]["Route by Mode"]["main"]
-    assert len(switch_edges) == 3
+    assert len(switch_edges) == 5
 
-    # 3. Verify all 3 HTTP Request nodes use configurable PATENT_QA_URL, multipart, and error output
+    # 3. Verify all HTTP Request nodes use configurable PATENT_QA_URL, multipart, non-empty binary
+    # field names (avoiding n8n v4.2+ prepareRequestBody crash on empty binary expressions), and error output
     http_nodes = [
+        ("HTTP Audit SDLXLIFF + Glossary", "/audit"),
         ("HTTP Audit SDLXLIFF", "/audit"),
+        ("HTTP Audit Paired DOCX + Glossary", "/audit"),
         ("HTTP Audit Paired DOCX", "/audit"),
         ("HTTP Prep PDF", "/prep-pdf"),
     ]
@@ -130,6 +135,10 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
         assert "$env.PATENT_QA_URL" in params["url"]
         assert "http://patent-qa:8000" in params["url"]
         assert params["url"].endswith(expected_path)
+
+        for bp in params["bodyParameters"]["parameters"]:
+            if bp["parameterType"] == "formBinaryData":
+                assert bp["inputDataFieldName"] in {"primary_file", "target_docx", "glossary_csv"}
 
         # Must wire both success (main[0]) and error (main[1]) outputs
         out_branches = wf["connections"][node_name]["main"]

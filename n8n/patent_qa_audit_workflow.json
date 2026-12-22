@@ -8,12 +8,11 @@
       "type": "n8n-nodes-base.formTrigger",
       "typeVersion": 2.5,
       "position": [
-        200,
-        360
+        180,
+        420
       ],
       "webhookId": "patent-qa-toolkit-form",
       "parameters": {
-        "path": "patent-qa",
         "formTitle": "Patent QA Toolkit",
         "formDescription": "Upload a Trados .sdlxliff file, paired source/target .docx files, or a patent .pdf for CPU-only local QA auditing or preprocessing. Files are processed ephemerally and never persisted on disk.",
         "formFields": {
@@ -73,6 +72,7 @@
         },
         "responseMode": "lastNode",
         "options": {
+          "path": "patent-qa",
           "appendAttribution": false,
           "buttonLabel": "Run Patent QA"
         }
@@ -84,12 +84,46 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        460,
-        360
+        440,
+        420
       ],
       "parameters": {
         "rules": {
           "values": [
+            {
+              "outputKey": "Audit SDLXLIFF + Glossary",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-sdlxliff-gloss-mode",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Audit SDLXLIFF",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "cond-sdlxliff-gloss-present",
+                    "leftValue": "={{ Boolean($binary && $binary.glossary_csv) }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
             {
               "outputKey": "Audit SDLXLIFF",
               "renameOutput": true,
@@ -108,6 +142,40 @@
                     "operator": {
                       "type": "string",
                       "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Audit Paired DOCX + Glossary",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-docx-gloss-mode",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Audit Paired DOCX",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "cond-docx-gloss-present",
+                    "leftValue": "={{ Boolean($binary && $binary.glossary_csv) }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
                     }
                   }
                 ],
@@ -168,13 +236,13 @@
       }
     },
     {
-      "id": "http-audit-sdlxliff",
-      "name": "HTTP Audit SDLXLIFF",
+      "id": "http-audit-sdlxliff-glossary",
+      "name": "HTTP Audit SDLXLIFF + Glossary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         740,
-        160
+        80
       ],
       "onError": "continueErrorOutput",
       "parameters": {
@@ -192,7 +260,7 @@
             {
               "parameterType": "formBinaryData",
               "name": "glossary_csv",
-              "inputDataFieldName": "={{ $binary.glossary_csv ? 'glossary_csv' : '' }}"
+              "inputDataFieldName": "glossary_csv"
             }
           ]
         },
@@ -202,13 +270,42 @@
       }
     },
     {
-      "id": "http-audit-docx",
-      "name": "HTTP Audit Paired DOCX",
+      "id": "http-audit-sdlxliff",
+      "name": "HTTP Audit SDLXLIFF",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         740,
-        360
+        240
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/audit",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "sdlxliff",
+              "inputDataFieldName": "primary_file"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "http-audit-docx-glossary",
+      "name": "HTTP Audit Paired DOCX + Glossary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        400
       ],
       "onError": "continueErrorOutput",
       "parameters": {
@@ -226,12 +323,46 @@
             {
               "parameterType": "formBinaryData",
               "name": "target_docx",
-              "inputDataFieldName": "={{ $binary.target_docx ? 'target_docx' : '' }}"
+              "inputDataFieldName": "target_docx"
             },
             {
               "parameterType": "formBinaryData",
               "name": "glossary_csv",
-              "inputDataFieldName": "={{ $binary.glossary_csv ? 'glossary_csv' : '' }}"
+              "inputDataFieldName": "glossary_csv"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "http-audit-docx",
+      "name": "HTTP Audit Paired DOCX",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        560
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/audit",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "source_docx",
+              "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "target_docx",
+              "inputDataFieldName": "target_docx"
             }
           ]
         },
@@ -247,7 +378,7 @@
       "typeVersion": 4.2,
       "position": [
         740,
-        560
+        720
       ],
       "onError": "continueErrorOutput",
       "parameters": {
@@ -280,8 +411,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1040,
-        240
+        1060,
+        280
       ],
       "parameters": {
         "jsCode": "const data = $input.first().json;\nconst counts = data.counts_by_severity || {};\nconst findings = Array.isArray(data.findings) ? data.findings : [];\nconst rawInput = String(data.input_description || 'patent_qa');\nconst safeStem = rawInput\n  .replace(/\\.(sdlxliff|docx)$/i, '')\n  .replace(/[^a-zA-Z0-9._-]+/g, '_')\n  .replace(/^_+|_+$/g, '') || 'patent_qa';\n\nconst summaryLines = [\n  `Input: ${rawInput}`,\n  `Segments / Blocks Checked: ${data.total_segments ?? 0}`,\n  `Locked Segments Skipped: ${data.locked_segments_skipped ?? 0}`,\n  `Track Changes Detected: ${data.has_tracked_changes ? 'Yes' : 'No'}`,\n  '',\n  'Severity Counts:',\n  `- CRITICAL_SCOPE: ${counts.CRITICAL_SCOPE ?? 0}`,\n  `- NUMERAL_MISMATCH: ${counts.NUMERAL_MISMATCH ?? 0}`,\n  `- UNIT_OR_MATH: ${counts.UNIT_OR_MATH ?? 0}`,\n  `- TERMINOLOGY: ${counts.TERMINOLOGY ?? 0}`,\n  `- INFO: ${counts.INFO ?? 0}`,\n  '',\n  `Total Findings: ${findings.length}`,\n];\n\nif (findings.length > 0) {\n  summaryLines.push('', 'Top Findings Preview:');\n  for (const f of findings.slice(0, 5)) {\n    summaryLines.push(`- [${f.severity}] (${f.location_id}) ${f.check_type}: ${f.message}`);\n  }\n}\n\nconst mdContent = String(data.markdown || '# Patent QA Audit Report\\n');\nconst csvContent = String(data.csv || 'severity,check_type,location_id,message,source_quote,target_quote\\n');\n\nconst reportMd = await this.helpers.prepareBinaryData(\n  Buffer.from(mdContent, 'utf8'),\n  `${safeStem}_qa_report.md`,\n  'text/markdown; charset=utf-8',\n);\nconst reportCsv = await this.helpers.prepareBinaryData(\n  Buffer.from(csvContent, 'utf8'),\n  `${safeStem}_qa_report.csv`,\n  'text/csv; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `Patent QA Complete (${findings.length} finding${findings.length === 1 ? '' : 's'})`,\n      completion_message: summaryLines.join('\\n'),\n      counts_by_severity: counts,\n      total_findings: findings.length,\n    },\n    binary: {\n      report_md: reportMd,\n      report_csv: reportCsv,\n    },\n  },\n];"
@@ -293,8 +424,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1040,
-        520
+        1060,
+        620
       ],
       "parameters": {
         "jsCode": "const data = $input.first().json;\nconst filename = String(data.filename || 'document.pdf');\nconst safeStem = filename\n  .replace(/\\.pdf$/i, '')\n  .replace(/[^a-zA-Z0-9._-]+/g, '_')\n  .replace(/^_+|_+$/g, '') || 'document';\nconst markdown = String(data.markdown || '');\nconst ocrLabel = data.ocr_enabled ? 'Enabled' : 'Disabled (digital PDF)';\n\nconst reportMd = await this.helpers.prepareBinaryData(\n  Buffer.from(markdown, 'utf8'),\n  `${safeStem}.md`,\n  'text/markdown; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `PDF Preprocessed: ${filename}`,\n      completion_message: [\n        `Source PDF: ${filename}`,\n        `CPU OCR: ${ocrLabel}`,\n        `Extracted Markdown size: ${markdown.length} characters`,\n        '',\n        'Your cleaned Markdown file is attached for download.',\n      ].join('\\n'),\n    },\n    binary: {\n      report_md: reportMd,\n    },\n  },\n];"
@@ -306,11 +437,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1040,
-        740
+        1060,
+        840
       ],
       "parameters": {
-        "jsCode": "const raw = $input.first().json || {};\nconst err = raw.error || raw;\nconst statusCode = err.status || err.httpCode || raw.statusCode || 'Request Error';\nlet detail = err.description || err.message || raw.message || 'The Patent QA service returned an error.';\n\nif (typeof detail === 'string' && detail.trim().startsWith('{')) {\n  try {\n    const parsed = JSON.parse(detail);\n    if (parsed && parsed.detail) {\n      detail = String(parsed.detail);\n    }\n  } catch {\n    // Keep raw string detail\n  }\n}\n\nreturn [\n  {\n    json: {\n      completion_title: `Patent QA Error (${statusCode})`,\n      completion_message: [\n        `Status: ${statusCode}`,\n        `Details: ${detail}`,\n        '',\n        'Please verify your selected mode, file extensions (.sdlxliff, .docx, .csv, .pdf), and that the patent-qa container is reachable on the Coolify Docker network.',\n      ].join('\\n'),\n    },\n  },\n];"
+        "jsCode": "const raw = $input.first().json || {};\nconst err = raw.error !== undefined ? raw.error : raw;\nconst statusCode =\n  (typeof err === 'object' && err !== null && (err.status || err.httpCode)) ||\n  raw.statusCode ||\n  'Request Error';\nlet detail =\n  typeof err === 'string'\n    ? err\n    : (err && (err.description || err.message)) ||\n      raw.message ||\n      'The Patent QA service returned an error.';\n\nif (typeof detail === 'string' && detail.trim().startsWith('{')) {\n  try {\n    const parsed = JSON.parse(detail);\n    if (parsed && parsed.detail) {\n      detail = String(parsed.detail);\n    }\n  } catch {\n    // Keep raw string detail\n  }\n}\n\nreturn [\n  {\n    json: {\n      completion_title: `Patent QA Error (${statusCode})`,\n      completion_message: [\n        `Status: ${statusCode}`,\n        `Details: ${detail}`,\n        '',\n        'Please verify your selected mode, required files (.sdlxliff, source+target .docx, or .pdf), and that patent-qa is reachable on the Coolify Docker network.',\n      ].join('\\n'),\n    },\n  },\n];"
       }
     },
     {
@@ -319,8 +450,8 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 2.5,
       "position": [
-        1320,
-        240
+        1340,
+        280
       ],
       "parameters": {
         "operation": "completion",
@@ -339,8 +470,8 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 2.5,
       "position": [
-        1320,
-        520
+        1340,
+        620
       ],
       "parameters": {
         "operation": "completion",
@@ -359,8 +490,8 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 2.5,
       "position": [
-        1320,
-        740
+        1340,
+        840
       ],
       "parameters": {
         "operation": "completion",
@@ -389,7 +520,21 @@
       "main": [
         [
           {
+            "node": "HTTP Audit SDLXLIFF + Glossary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "HTTP Audit SDLXLIFF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Audit Paired DOCX + Glossary",
             "type": "main",
             "index": 0
           }
@@ -410,7 +555,43 @@
         ]
       ]
     },
+    "HTTP Audit SDLXLIFF + Glossary": {
+      "main": [
+        [
+          {
+            "node": "Format Audit Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "HTTP Audit SDLXLIFF": {
+      "main": [
+        [
+          {
+            "node": "Format Audit Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Audit Paired DOCX + Glossary": {
       "main": [
         [
           {
