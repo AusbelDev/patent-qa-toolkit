@@ -15,6 +15,11 @@ from pydantic import BaseModel
 
 from patent_qa import __version__
 from patent_qa.checks import run_docx_pair_audit, run_sdlxliff_audit
+from patent_qa.glossary_extract import (
+    GlossaryExtractResult,
+    extract_glossary_from_docx_pair,
+    extract_glossary_from_sdlxliff,
+)
 from patent_qa.models import AuditReport, LanguageDirection
 from patent_qa.pdf_prep import PdfExportFormat, PdfPrepDependencyError, prep_pdf
 from patent_qa.report import render_csv, render_markdown
@@ -54,6 +59,26 @@ class PrepPdfResponse(BaseModel):
     filename: str
     ocr_enabled: bool
     markdown: str
+
+
+class ExtractedTermResponse(BaseModel):
+    source_term: str
+    target_term: str
+    forbidden_target: str
+    notes: str
+    frequency: int
+    has_inconsistency: bool
+    strategy: str
+    anchor_numeral: str | None
+
+
+class GlossaryExtractResponse(BaseModel):
+    input_description: str
+    filename: str
+    term_count: int
+    inconsistency_count: int
+    entries: list[ExtractedTermResponse]
+    csv: str
 
 
 def is_pdf_enabled() -> bool:
@@ -105,6 +130,51 @@ def _parse_direction(raw: str | None) -> LanguageDirection:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid language direction {raw!r}. Expected one of: {valid}.",
         ) from exc
+
+
+def _parse_min_freq(raw: int | str | None) -> int:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return 2
+    try:
+        val = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid integer value for 'min_freq': {raw!r}",
+        ) from exc
+    if val < 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Parameter 'min_freq' must be >= 1.",
+        )
+    return val
+
+
+def _serialize_glossary_result(
+    result: GlossaryExtractResult,
+    display_input: str,
+    download_filename: str,
+) -> GlossaryExtractResponse:
+    return GlossaryExtractResponse(
+        input_description=display_input,
+        filename=download_filename,
+        term_count=result.term_count,
+        inconsistency_count=result.inconsistency_count,
+        entries=[
+            ExtractedTermResponse(
+                source_term=e.source_term,
+                target_term=e.target_term,
+                forbidden_target=e.forbidden_target,
+                notes=e.notes,
+                frequency=e.frequency,
+                has_inconsistency=e.has_inconsistency,
+                strategy=e.strategy,
+                anchor_numeral=e.anchor_numeral,
+            )
+            for e in result.entries
+        ],
+        csv=result.csv_content,
+    )
 
 
 async def _save_upload_strict(
@@ -356,6 +426,91 @@ def create_app(
             )
         finally:
             await pdf.close()
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    @api.post("/extract-glossary", response_model=GlossaryExtractResponse)
+    async def extract_glossary_endpoint(
+        request: Request,
+        sdlxliff: UploadFile | None = File(default=None),
+        source_docx: UploadFile | None = File(default=None),
+        target_docx: UploadFile | None = File(default=None),
+        min_freq_form: str | None = Form(default=None, alias="min_freq"),
+    ) -> GlossaryExtractResponse:
+        using_sdlxliff = sdlxliff is not None
+        using_docx = source_docx is not None or target_docx is not None
+        uploads = [u for u in (sdlxliff, source_docx, target_docx) if u is not None]
+        tmp_dir = Path(tempfile.mkdtemp(prefix="patent_qa_gloss_", dir=tmp_parent))
+
+        try:
+            min_freq = _parse_min_freq(
+                min_freq_form
+                if min_freq_form is not None
+                else request.query_params.get("min_freq")
+            )
+            if using_sdlxliff and using_docx:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Upload either 'sdlxliff' OR paired 'source_docx'/'target_docx', not both.",
+                )
+            if not using_sdlxliff and not using_docx:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Upload either 'sdlxliff' or both 'source_docx' and 'target_docx'.",
+                )
+            if using_docx and (source_docx is None or target_docx is None):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Both 'source_docx' and 'target_docx' are required for paired .docx extraction.",
+                )
+
+            if sdlxliff is not None:
+                xliff_path = await _save_upload_strict(
+                    sdlxliff,
+                    tmp_dir,
+                    expected_ext=".sdlxliff",
+                    safe_stem="input",
+                    max_bytes=upload_limit,
+                )
+                display_name = _safe_display_name(sdlxliff.filename, "input.sdlxliff")
+                try:
+                    result = extract_glossary_from_sdlxliff(xliff_path, min_freq=min_freq)
+                except (ValueError, etree.XMLSyntaxError) as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Failed to parse uploaded .sdlxliff: {exc}",
+                    ) from exc
+                return _serialize_glossary_result(result, display_name, "draft_glossary.csv")
+
+            assert source_docx is not None and target_docx is not None
+            src_path = await _save_upload_strict(
+                source_docx,
+                tmp_dir,
+                expected_ext=".docx",
+                safe_stem="source",
+                max_bytes=upload_limit,
+            )
+            tgt_path = await _save_upload_strict(
+                target_docx,
+                tmp_dir,
+                expected_ext=".docx",
+                safe_stem="target",
+                max_bytes=upload_limit,
+            )
+            src_name = _safe_display_name(source_docx.filename, "source.docx")
+            tgt_name = _safe_display_name(target_docx.filename, "target.docx")
+            try:
+                result = extract_glossary_from_docx_pair(src_path, tgt_path, min_freq=min_freq)
+            except (ValueError, etree.XMLSyntaxError, zipfile.BadZipFile) as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Failed to parse uploaded .docx: {exc}",
+                ) from exc
+            return _serialize_glossary_result(
+                result, f"{src_name} -> {tgt_name}", "draft_glossary.csv"
+            )
+        finally:
+            for upload in uploads:
+                await upload.close()
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
     return api

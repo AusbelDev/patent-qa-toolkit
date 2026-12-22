@@ -30,6 +30,9 @@
                   },
                   {
                     "option": "Prep PDF"
+                  },
+                  {
+                    "option": "Extract Glossary"
                   }
                 ]
               },
@@ -247,6 +250,64 @@
                 ],
                 "combinator": "and"
               }
+            },
+            {
+              "outputKey": "Extract Glossary (Paired DOCX)",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-extract-docx-mode",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Extract Glossary",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "cond-extract-docx-target",
+                    "leftValue": "={{ Boolean($binary && $binary.target_docx) }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Extract Glossary (SDLXLIFF)",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-extract-sdlxliff-mode",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Extract Glossary",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
             }
           ]
         },
@@ -444,6 +505,69 @@
       }
     },
     {
+      "id": "http-extract-glossary-docx",
+      "name": "HTTP Extract Glossary (DOCX)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        880
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/extract-glossary",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "source_docx",
+              "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "target_docx",
+              "inputDataFieldName": "target_docx"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "http-extract-glossary-sdlxliff",
+      "name": "HTTP Extract Glossary (SDLXLIFF)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        1040
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/extract-glossary",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "sdlxliff",
+              "inputDataFieldName": "primary_file"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
       "id": "format-audit-output",
       "name": "Format Audit Output",
       "type": "n8n-nodes-base.code",
@@ -467,6 +591,19 @@
       ],
       "parameters": {
         "jsCode": "const data = $input.first().json;\nconst filename = String(data.filename || 'document.pdf');\nconst safeStem = filename\n  .replace(/\\.pdf$/i, '')\n  .replace(/[^a-zA-Z0-9._-]+/g, '_')\n  .replace(/^_+|_+$/g, '') || 'document';\nconst markdown = String(data.markdown || '');\nconst ocrLabel = data.ocr_enabled ? 'Enabled' : 'Disabled (digital PDF)';\n\nconst reportMd = await this.helpers.prepareBinaryData(\n  Buffer.from(markdown, 'utf8'),\n  `${safeStem}.md`,\n  'text/markdown; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `PDF Preprocessed: ${filename}`,\n      completion_message: [\n        `Source PDF: ${filename}`,\n        `CPU OCR: ${ocrLabel}`,\n        `Extracted Markdown size: ${markdown.length} characters`,\n        '',\n        'Your cleaned Markdown file is attached for download.',\n      ].join('\\n'),\n    },\n    binary: {\n      report_md: reportMd,\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "format-glossary-output",
+      "name": "Format Glossary Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        960
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst entries = Array.isArray(data.entries) ? data.entries : [];\nconst termCount = data.term_count ?? entries.length;\nconst inconsistencyCount = data.inconsistency_count ?? 0;\nconst filename = String(data.filename || 'draft_glossary.csv');\nconst csvContent = String(data.csv || 'source_term,target_term,forbidden_target,notes\\n');\n\nconst summaryLines = [\n  `Input: ${data.input_description || 'document'}`,\n  `Candidate Terms Extracted: ${termCount}`,\n  `Numeral Inconsistencies Flagged: ${inconsistencyCount}`,\n];\n\nif (entries.length > 0) {\n  summaryLines.push('', 'Top Extracted Terms Preview:');\n  for (const e of entries.slice(0, 6)) {\n    const tgt = e.target_term || '(blank - fill manually)';\n    const flag = e.has_inconsistency ? ' [INCONSISTENT_VARIANT]' : '';\n    summaryLines.push(`- ${e.source_term} -> ${tgt}${flag}`);\n  }\n}\n\nsummaryLines.push('', `Review and edit ${filename}, then reuse it in Audit mode.`);\n\nconst glossaryBinary = await this.helpers.prepareBinaryData(\n  Buffer.from(csvContent, 'utf8'),\n  filename,\n  'text/csv; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `Draft Glossary Extracted (${termCount} term${termCount === 1 ? '' : 's'})`,\n      completion_message: summaryLines.join('\\n'),\n      term_count: termCount,\n      inconsistency_count: inconsistencyCount,\n    },\n    binary: {\n      glossary_csv: glossaryBinary,\n    },\n  },\n];"
       }
     },
     {
@@ -517,6 +654,26 @@
         "completionTitle": "={{ $json.completion_title }}",
         "completionMessage": "={{ $json.completion_message }}",
         "inputDataFieldName": "report_md",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "form-ending-glossary",
+      "name": "Form Ending: Draft Glossary",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1340,
+        960
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "returnBinary",
+        "completionTitle": "={{ $json.completion_title }}",
+        "completionMessage": "={{ $json.completion_message }}",
+        "inputDataFieldName": "glossary_csv",
         "options": {
           "appendAttribution": false
         }
@@ -587,6 +744,20 @@
         [
           {
             "node": "HTTP Prep PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Extract Glossary (DOCX)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Extract Glossary (SDLXLIFF)",
             "type": "main",
             "index": 0
           }
@@ -683,6 +854,42 @@
         ]
       ]
     },
+    "HTTP Extract Glossary (DOCX)": {
+      "main": [
+        [
+          {
+            "node": "Format Glossary Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Extract Glossary (SDLXLIFF)": {
+      "main": [
+        [
+          {
+            "node": "Format Glossary Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Format Audit Output": {
       "main": [
         [
@@ -699,6 +906,17 @@
         [
           {
             "node": "Form Ending: PDF Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Glossary Output": {
+      "main": [
+        [
+          {
+            "node": "Form Ending: Draft Glossary",
             "type": "main",
             "index": 0
           }

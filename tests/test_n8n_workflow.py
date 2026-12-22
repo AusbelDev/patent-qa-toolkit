@@ -97,7 +97,12 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
         "enable_ocr",
     }
     mode_options = [opt["option"] for opt in fields_by_label["mode"]["fieldOptions"]["values"]]
-    assert mode_options == ["Audit SDLXLIFF", "Audit Paired DOCX", "Prep PDF"]
+    assert mode_options == [
+        "Audit SDLXLIFF",
+        "Audit Paired DOCX",
+        "Prep PDF",
+        "Extract Glossary",
+    ]
     dir_options = [opt["option"] for opt in fields_by_label["direction"]["fieldOptions"]["values"]]
     assert "EN -> ES" in dir_options and "ES -> EN" in dir_options
     assert fields_by_label["direction"]["requiredField"] is False
@@ -107,7 +112,7 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
     assert fields_by_label["glossary_csv"]["requiredField"] is False
     assert fields_by_label["enable_ocr"]["fieldType"] == "checkbox"
 
-    # 2. Verify Switch node routes all modes cleanly (including optional glossary branches)
+    # 2. Verify Switch node routes all modes cleanly (including optional glossary & extract branches)
     switch_node = by_name["Route by Mode"]
     rules = switch_node["parameters"]["rules"]["values"]
     assert [r["outputKey"] for r in rules] == [
@@ -116,9 +121,11 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
         "Audit Paired DOCX + Glossary",
         "Audit Paired DOCX",
         "Prep PDF",
+        "Extract Glossary (Paired DOCX)",
+        "Extract Glossary (SDLXLIFF)",
     ]
     switch_edges = wf["connections"]["Route by Mode"]["main"]
-    assert len(switch_edges) == 5
+    assert len(switch_edges) == 7
 
     # 3. Verify all HTTP Request nodes use configurable PATENT_QA_URL, multipart, non-empty binary
     # field names (avoiding n8n v4.2+ prepareRequestBody crash on empty binary expressions), and error output
@@ -128,6 +135,8 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
         ("HTTP Audit Paired DOCX + Glossary", "/audit"),
         ("HTTP Audit Paired DOCX", "/audit"),
         ("HTTP Prep PDF", "/prep-pdf"),
+        ("HTTP Extract Glossary (DOCX)", "/extract-glossary"),
+        ("HTTP Extract Glossary (SDLXLIFF)", "/extract-glossary"),
     ]
     for node_name, expected_path in http_nodes:
         node = by_name[node_name]
@@ -168,6 +177,11 @@ def test_form_trigger_fields_switch_routing_and_http_nodes() -> None:
     assert pdf_end["parameters"]["operation"] == "completion"
     assert pdf_end["parameters"]["respondWith"] == "returnBinary"
     assert pdf_end["parameters"]["inputDataFieldName"] == "report_md"
+
+    gloss_end = by_name["Form Ending: Draft Glossary"]
+    assert gloss_end["parameters"]["operation"] == "completion"
+    assert gloss_end["parameters"]["respondWith"] == "returnBinary"
+    assert gloss_end["parameters"]["inputDataFieldName"] == "glossary_csv"
 
     err_end = by_name["Form Ending: Error"]
     assert err_end["parameters"]["operation"] == "completion"

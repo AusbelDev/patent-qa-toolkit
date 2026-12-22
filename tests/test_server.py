@@ -205,6 +205,71 @@ def test_upload_size_limit_returns_413_and_cleans_up(tmp_path: Path) -> None:
     assert resp_pdf.status_code == 413
     assert list(tmp_path.iterdir()) == []
 
+    resp_gloss = client.post(
+        "/extract-glossary",
+        files={"sdlxliff": ("big.sdlxliff", b"x" * 128, "application/xml")},
+    )
+    assert resp_gloss.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_extract_glossary_endpoint_sdlxliff_docx_and_cleanup(tmp_path: Path) -> None:
+    client = TestClient(create_app(temp_root=tmp_path))
+
+    # 1. Single .sdlxliff upload
+    with SYNTHETIC_SDLXLIFF.open("rb") as xliff_fh:
+        resp_xliff = client.post(
+            "/extract-glossary",
+            files={"sdlxliff": ("synthetic_patent.sdlxliff", xliff_fh, "application/xml")},
+            data={"min_freq": "2"},
+        )
+    assert resp_xliff.status_code == 200, resp_xliff.text
+    d1 = resp_xliff.json()
+    assert d1["filename"] == "draft_glossary.csv"
+    assert d1["term_count"] == len(d1["entries"]) and d1["term_count"] > 0
+    assert d1["csv"].startswith("source_term,target_term,forbidden_target,notes\n")
+    assert list(tmp_path.iterdir()) == []
+
+    # 2. Paired .docx upload
+    with SYNTHETIC_EN_DOCX.open("rb") as en_fh, SYNTHETIC_ES_DOCX.open("rb") as es_fh:
+        resp_docx = client.post(
+            "/extract-glossary",
+            files={
+                "source_docx": (
+                    "synthetic_patent_en.docx",
+                    en_fh,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ),
+                "target_docx": (
+                    "synthetic_patent_es.docx",
+                    es_fh,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ),
+            },
+        )
+    assert resp_docx.status_code == 200, resp_docx.text
+    d2 = resp_docx.json()
+    assert d2["input_description"] == "synthetic_patent_en.docx -> synthetic_patent_es.docx"
+    assert d2["term_count"] > 0
+    assert list(tmp_path.iterdir()) == []
+
+    # 3. Invalid extension and invalid min_freq -> 400 + zero temp leftovers
+    resp_bad_ext = client.post(
+        "/extract-glossary",
+        files={"sdlxliff": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert resp_bad_ext.status_code == 400
+    assert list(tmp_path.iterdir()) == []
+
+    with SYNTHETIC_SDLXLIFF.open("rb") as xliff_fh:
+        resp_bad_freq = client.post(
+            "/extract-glossary",
+            files={"sdlxliff": ("synthetic_patent.sdlxliff", xliff_fh, "application/xml")},
+            data={"min_freq": "0"},
+        )
+    assert resp_bad_freq.status_code == 400
+    assert list(tmp_path.iterdir()) == []
+
 
 def test_prep_pdf_endpoint_mocked_docling_and_501_fallback(
     tmp_path: Path,
