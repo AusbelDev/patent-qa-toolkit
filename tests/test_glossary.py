@@ -130,3 +130,74 @@ def test_spanish_inflection_and_whitespace_matching_for_missing_term() -> None:
         Segment("3", "The connection is tight.", "Las conexiones son herméticas."),
     ]
     assert check_glossary_segments(segments, entries) == []
+
+
+def test_pipe_delimited_target_term_or_logic_and_duplicate_row_merging(tmp_path: Path) -> None:
+    entry = GlossaryEntry(
+        source_term="integrally formed",
+        target_term="formado integralmente | formarse de forma integral | ",
+        forbidden_targets=(),
+        notes="Either phrasing is acceptable",
+    )
+    assert entry.target_terms == ("formado integralmente", "formarse de forma integral")
+
+    # Passes when ONLY the second variant is present (segment & paired DOCX)
+    seg_pass = [
+        Segment(
+            "1",
+            "The tab is integrally formed with the plate.",
+            "La pestaña puede formarse de forma integral con la placa.",
+        )
+    ]
+    assert check_glossary_segments(seg_pass, [entry]) == []
+    assert (
+        check_glossary_documents(
+            [DocxBlock("P-001", "The tab is integrally formed with the plate.")],
+            [DocxBlock("P-001", "La pestaña puede formarse de forma integral con la placa.")],
+            [entry],
+        )
+        == []
+    )
+
+    # Fails when NEITHER variant is present
+    seg_fail = [
+        Segment(
+            "1",
+            "The tab is integrally formed with the plate.",
+            "La pestaña está unida por separado con la placa.",
+        )
+    ]
+    fail_findings = check_glossary_segments(seg_fail, [entry])
+    assert len(fail_findings) == 1
+    assert fail_findings[0].check_type == "GLOSSARY_MISSING_TERM"
+    assert "'formado integralmente'" in fail_findings[0].message
+    assert "'formarse de forma integral'" in fail_findings[0].message
+
+    # Duplicate source_term rows in glossary.csv merge target_term & forbidden_target lists
+    dup_csv = tmp_path / "merged_glossary.csv"
+    dup_csv.write_text(
+        "source_term,target_term,forbidden_target,notes\n"
+        "integrally formed,formado integralmente,unido por separado,Row 1\n"
+        "Integrally Formed,formarse de forma integral,pegado aparte,Row 2\n"
+        "housing,carcasa|bastidor,caja,Body\n"
+        "case,estuche,bastidor|envoltura,Case\n",
+        encoding="utf-8",
+    )
+    loaded = load_glossary(dup_csv)
+    assert len(loaded) == 3
+    merged_if = loaded[0]
+    assert merged_if.target_terms == ("formado integralmente", "formarse de forma integral")
+    assert merged_if.forbidden_targets == ("unido por separado", "pegado aparte")
+    assert check_glossary_segments(seg_pass, loaded) == []
+
+    # Cross-forbidden conflict guard checks individual pipe-delimited variants ('bastidor')
+    doc_findings = check_glossary_documents(
+        [DocxBlock("P-001", "The housing holds the case.")],
+        [DocxBlock("P-001", "El bastidor aloja el estuche.")],
+        loaded,
+    )
+    conflicts = [f for f in doc_findings if f.check_type == "GLOSSARY_CONFLICT"]
+    forbidden = [f for f in doc_findings if f.check_type == "GLOSSARY_FORBIDDEN_TERM"]
+    assert len(conflicts) == 1
+    assert "'bastidor'" in conflicts[0].message
+    assert forbidden == []

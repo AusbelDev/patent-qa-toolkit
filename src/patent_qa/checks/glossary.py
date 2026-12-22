@@ -20,6 +20,24 @@ _SPANISH_CONNECTORS: frozenset[str] = frozenset(
 )
 
 
+def _normalize_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _split_pipe_variants(raw: str) -> tuple[str, ...]:
+    seen: set[str] = set()
+    variants: list[str] = []
+    for part in raw.split("|"):
+        cleaned = _normalize_ws(part)
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        if key not in seen:
+            seen.add(key)
+            variants.append(cleaned)
+    return tuple(variants)
+
+
 @dataclass(frozen=True, slots=True)
 class GlossaryEntry:
     """Single client terminology rule loaded from a UTF-8 CSV glossary."""
@@ -29,17 +47,18 @@ class GlossaryEntry:
     forbidden_targets: tuple[str, ...] = ()
     notes: str = ""
 
+    @property
+    def target_terms(self) -> tuple[str, ...]:
+        """Return pipe-delimited approved target variants with whitespace normalized."""
+        return _split_pipe_variants(self.target_term)
+
 
 @dataclass(frozen=True, slots=True)
 class _CompiledEntry:
     entry: GlossaryEntry
     source_re: re.Pattern[str]
-    target_re: re.Pattern[str] | None
+    target_res: tuple[tuple[str, re.Pattern[str]], ...]
     forbidden_res: tuple[tuple[str, re.Pattern[str]], ...]
-
-
-def _normalize_ws(text: str) -> str:
-    return " ".join(text.split())
 
 
 def _compile_exact_term(term: str) -> re.Pattern[str]:
@@ -76,63 +95,115 @@ def _compile_inflected_target_term(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){pattern}(?!\w)", re.IGNORECASE)
 
 
-def _compile_entries(entries: Sequence[GlossaryEntry]) -> list[_CompiledEntry]:
-    compiled: list[_CompiledEntry] = []
+def _merge_entries(entries: Sequence[GlossaryEntry]) -> list[GlossaryEntry]:
+    """Merge duplicate source_term rows (case-insensitive) and drop completely blank rules."""
+    order: list[str] = []
+    display_src: dict[str, str] = {}
+    targets_by_src: dict[str, list[str]] = defaultdict(list)
+    targets_seen: dict[str, set[str]] = defaultdict(set)
+    forbs_by_src: dict[str, list[str]] = defaultdict(list)
+    forbs_seen: dict[str, set[str]] = defaultdict(set)
+    notes_by_src: dict[str, list[str]] = defaultdict(list)
+    notes_seen: dict[str, set[str]] = defaultdict(set)
+
     for entry in entries:
         src = _normalize_ws(entry.source_term)
-        tgt = _normalize_ws(entry.target_term)
-        forbs = tuple(_normalize_ws(f) for f in entry.forbidden_targets if _normalize_ws(f))
-        # Skip rows without source_term or where both target_term and forbidden_target are blank.
-        if not src or (not tgt and not forbs):
+        if not src:
             continue
-        cleaned_entry = GlossaryEntry(
-            source_term=src,
-            target_term=tgt,
-            forbidden_targets=forbs,
-            notes=entry.notes.strip(),
+        src_key = src.casefold()
+        if src_key not in display_src:
+            display_src[src_key] = src
+            order.append(src_key)
+
+        for tgt in _split_pipe_variants(entry.target_term):
+            t_key = tgt.casefold()
+            if t_key not in targets_seen[src_key]:
+                targets_seen[src_key].add(t_key)
+                targets_by_src[src_key].append(tgt)
+
+        for raw_forb in entry.forbidden_targets:
+            for forb in _split_pipe_variants(raw_forb):
+                f_key = forb.casefold()
+                if f_key not in forbs_seen[src_key]:
+                    forbs_seen[src_key].add(f_key)
+                    forbs_by_src[src_key].append(forb)
+
+        note = entry.notes.strip()
+        if note and note.casefold() not in notes_seen[src_key]:
+            notes_seen[src_key].add(note.casefold())
+            notes_by_src[src_key].append(note)
+
+    merged: list[GlossaryEntry] = []
+    for src_key in order:
+        tgts = targets_by_src[src_key]
+        forbs = tuple(forbs_by_src[src_key])
+        if not tgts and not forbs:
+            continue
+        merged.append(
+            GlossaryEntry(
+                source_term=display_src[src_key],
+                target_term="|".join(tgts),
+                forbidden_targets=forbs,
+                notes="; ".join(notes_by_src[src_key]),
+            )
         )
-        src_re = _compile_exact_term(src)
-        tgt_re = _compile_inflected_target_term(tgt) if tgt else None
-        forb_res = tuple((f, _compile_exact_term(f)) for f in forbs)
+    return merged
+
+
+def _compile_entries(entries: Sequence[GlossaryEntry]) -> list[_CompiledEntry]:
+    compiled: list[_CompiledEntry] = []
+    for entry in _merge_entries(entries):
+        src_re = _compile_exact_term(entry.source_term)
+        tgt_res = tuple((t, _compile_inflected_target_term(t)) for t in entry.target_terms)
+        forb_res = tuple((f, _compile_exact_term(f)) for f in entry.forbidden_targets)
         compiled.append(
             _CompiledEntry(
-                entry=cleaned_entry,
+                entry=entry,
                 source_re=src_re,
-                target_re=tgt_re,
+                target_res=tgt_res,
                 forbidden_res=forb_res,
             )
         )
     return compiled
 
 
+def _format_target_variants(variants: Sequence[str]) -> str:
+    if len(variants) == 1:
+        return f"'{variants[0]}'"
+    return " or ".join(f"'{v}'" for v in variants)
+
+
 def _detect_cross_forbidden_conflicts(
     compiled: Sequence[_CompiledEntry],
 ) -> tuple[set[str], list[Finding]]:
-    """Detect forbidden_target terms that equal another row's valid target_term (case-insensitive)."""
+    """Detect any forbidden_target variant matching any valid target_term variant (case-insensitive)."""
     target_owners: dict[str, list[str]] = defaultdict(list)
     for item in compiled:
-        if item.entry.target_term:
-            target_owners[item.entry.target_term.casefold()].append(item.entry.source_term)
+        for tgt_variant in item.entry.target_terms:
+            t_key = tgt_variant.casefold()
+            if item.entry.source_term not in target_owners[t_key]:
+                target_owners[t_key].append(item.entry.source_term)
 
     conflicting_keys: set[str] = set()
     conflict_details: dict[str, tuple[str, list[str], list[str]]] = {}
 
     for item in compiled:
-        src_key = item.entry.source_term.casefold()
         for forbidden_str, _ in item.forbidden_res:
             f_key = forbidden_str.casefold()
-            other_owners = [
-                owner for owner in target_owners.get(f_key, ()) if owner.casefold() != src_key
-            ]
-            if other_owners:
+            owners = target_owners.get(f_key, ())
+            if owners:
                 conflicting_keys.add(f_key)
                 if f_key not in conflict_details:
-                    conflict_details[f_key] = (forbidden_str, [item.entry.source_term], other_owners)
+                    conflict_details[f_key] = (
+                        forbidden_str,
+                        [item.entry.source_term],
+                        list(owners),
+                    )
                 else:
                     disp, forb_srcs, valid_srcs = conflict_details[f_key]
                     if item.entry.source_term not in forb_srcs:
                         forb_srcs.append(item.entry.source_term)
-                    for owner in other_owners:
+                    for owner in owners:
                         if owner not in valid_srcs:
                             valid_srcs.append(owner)
 
@@ -158,12 +229,12 @@ def _detect_cross_forbidden_conflicts(
 
 
 def load_glossary(path: str | Path) -> list[GlossaryEntry]:
-    """Load a UTF-8 CSV glossary strictly read-only.
+    """Load a UTF-8 CSV glossary strictly read-only, merging duplicate source_term rows.
 
     Expected columns: source_term,target_term,forbidden_target,notes
     """
     file_path = Path(path)
-    entries: list[GlossaryEntry] = []
+    raw_entries: list[GlossaryEntry] = []
 
     with file_path.open("r", encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
@@ -177,22 +248,55 @@ def load_glossary(path: str | Path) -> list[GlossaryEntry]:
             source_term = _normalize_ws(row.get("source_term") or "")
             if not source_term:
                 continue
-            target_term = _normalize_ws(row.get("target_term") or "")
-            raw_forbidden = (row.get("forbidden_target") or "").strip()
-            forbidden_targets = tuple(
-                _normalize_ws(part) for part in raw_forbidden.split("|") if _normalize_ws(part)
-            )
+            target_variants = _split_pipe_variants(row.get("target_term") or "")
+            forbidden_targets = _split_pipe_variants(row.get("forbidden_target") or "")
             notes = (row.get("notes") or "").strip()
-            entries.append(
+            raw_entries.append(
                 GlossaryEntry(
                     source_term=source_term,
-                    target_term=target_term,
+                    target_term="|".join(target_variants),
                     forbidden_targets=forbidden_targets,
                     notes=notes,
                 )
             )
 
-    return entries
+    # Preserve entries with blank target+forbidden if loaded directly (e.g., draft CSV round-trip),
+    # while merging any duplicate source_term rows cleanly.
+    order: list[str] = []
+    display_src: dict[str, str] = {}
+    targets_by_src: dict[str, list[str]] = defaultdict(list)
+    targets_seen: dict[str, set[str]] = defaultdict(set)
+    forbs_by_src: dict[str, list[str]] = defaultdict(list)
+    forbs_seen: dict[str, set[str]] = defaultdict(set)
+    notes_by_src: dict[str, list[str]] = defaultdict(list)
+    notes_seen: dict[str, set[str]] = defaultdict(set)
+
+    for entry in raw_entries:
+        src_key = entry.source_term.casefold()
+        if src_key not in display_src:
+            display_src[src_key] = entry.source_term
+            order.append(src_key)
+        for t in entry.target_terms:
+            if t.casefold() not in targets_seen[src_key]:
+                targets_seen[src_key].add(t.casefold())
+                targets_by_src[src_key].append(t)
+        for f in entry.forbidden_targets:
+            if f.casefold() not in forbs_seen[src_key]:
+                forbs_seen[src_key].add(f.casefold())
+                forbs_by_src[src_key].append(f)
+        if entry.notes and entry.notes.casefold() not in notes_seen[src_key]:
+            notes_seen[src_key].add(entry.notes.casefold())
+            notes_by_src[src_key].append(entry.notes)
+
+    return [
+        GlossaryEntry(
+            source_term=display_src[k],
+            target_term="|".join(targets_by_src[k]),
+            forbidden_targets=tuple(forbs_by_src[k]),
+            notes="; ".join(notes_by_src[k]),
+        )
+        for k in order
+    ]
 
 
 def check_glossary_segments(
@@ -214,7 +318,10 @@ def check_glossary_segments(
                 continue
 
             note_suffix = f" ({item.entry.notes})" if item.entry.notes else ""
-            if item.target_re is not None and not item.target_re.search(seg.target_text):
+            if item.target_res and not any(
+                tgt_re.search(seg.target_text) for _, tgt_re in item.target_res
+            ):
+                preferred_label = _format_target_variants(item.entry.target_terms)
                 findings.append(
                     Finding(
                         severity=Severity.TERMINOLOGY,
@@ -224,12 +331,13 @@ def check_glossary_segments(
                         target_quote=seg.target_text,
                         message=(
                             f"Glossary violation: source contains '{item.entry.source_term}', "
-                            f"but required target term '{item.entry.target_term}' is absent"
+                            f"but required target term {preferred_label} is absent"
                             f"{note_suffix}."
                         ),
                     )
                 )
 
+            preferred_display = _format_target_variants(item.entry.target_terms) if item.entry.target_terms else "''"
             for forbidden_str, forbidden_re in item.forbidden_res:
                 if forbidden_re.search(seg.target_text):
                     findings.append(
@@ -242,7 +350,7 @@ def check_glossary_segments(
                             message=(
                                 f"Forbidden term '{forbidden_str}' found in target for "
                                 f"source term '{item.entry.source_term}' "
-                                f"(preferred: '{item.entry.target_term}'){note_suffix}."
+                                f"(preferred: {preferred_display}){note_suffix}."
                             ),
                         )
                     )
@@ -271,9 +379,12 @@ def check_glossary_documents(
         first_src = matching_src_blocks[0]
         note_suffix = f" ({item.entry.notes})" if item.entry.notes else ""
 
-        if item.target_re is not None:
-            has_required_target = any(item.target_re.search(b.text) for b in target_blocks)
+        if item.target_res:
+            has_required_target = any(
+                tgt_re.search(b.text) for b in target_blocks for _, tgt_re in item.target_res
+            )
             if not has_required_target:
+                preferred_label = _format_target_variants(item.entry.target_terms)
                 findings.append(
                     Finding(
                         severity=Severity.TERMINOLOGY,
@@ -283,12 +394,13 @@ def check_glossary_documents(
                         target_quote="",
                         message=(
                             f"Glossary violation: source contains '{item.entry.source_term}', "
-                            f"but required target term '{item.entry.target_term}' was not found "
+                            f"but required target term {preferred_label} was not found "
                             f"in target document{note_suffix}."
                         ),
                     )
                 )
 
+        preferred_display = _format_target_variants(item.entry.target_terms) if item.entry.target_terms else "''"
         for forbidden_str, forbidden_re in item.forbidden_res:
             if forbidden_str.casefold() in conflicting_forbidden:
                 continue
@@ -304,7 +416,7 @@ def check_glossary_documents(
                             message=(
                                 f"Forbidden term '{forbidden_str}' found in target for "
                                 f"source term '{item.entry.source_term}' "
-                                f"(preferred: '{item.entry.target_term}'){note_suffix}."
+                                f"(preferred: {preferred_display}){note_suffix}."
                             ),
                         )
                     )
