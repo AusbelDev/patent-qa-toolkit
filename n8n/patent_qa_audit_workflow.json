@@ -1,0 +1,508 @@
+{
+  "name": "Patent QA Toolkit — Audit & PDF Prep",
+  "active": false,
+  "nodes": [
+    {
+      "id": "patent-qa-form-trigger",
+      "name": "Patent QA Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        200,
+        360
+      ],
+      "webhookId": "patent-qa-toolkit-form",
+      "parameters": {
+        "path": "patent-qa",
+        "formTitle": "Patent QA Toolkit",
+        "formDescription": "Upload a Trados .sdlxliff file, paired source/target .docx files, or a patent .pdf for CPU-only local QA auditing or preprocessing. Files are processed ephemerally and never persisted on disk.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "mode",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Audit SDLXLIFF"
+                  },
+                  {
+                    "option": "Audit Paired DOCX"
+                  },
+                  {
+                    "option": "Prep PDF"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "primary_file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".sdlxliff,.docx,.pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "target_docx",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".docx",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "glossary_csv",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".csv",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "enable_ocr",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Enable OCR (scanned PDFs only)"
+                  }
+                ]
+              },
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Run Patent QA"
+        }
+      }
+    },
+    {
+      "id": "route-by-mode",
+      "name": "Route by Mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        460,
+        360
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Audit SDLXLIFF",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-audit-sdlxliff",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Audit SDLXLIFF",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Audit Paired DOCX",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-audit-docx",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Audit Paired DOCX",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Prep PDF",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-prep-pdf",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "Prep PDF",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "http-audit-sdlxliff",
+      "name": "HTTP Audit SDLXLIFF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        160
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/audit",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "sdlxliff",
+              "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "glossary_csv",
+              "inputDataFieldName": "={{ $binary.glossary_csv ? 'glossary_csv' : '' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "http-audit-docx",
+      "name": "HTTP Audit Paired DOCX",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        360
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/audit",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "source_docx",
+              "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "target_docx",
+              "inputDataFieldName": "={{ $binary.target_docx ? 'target_docx' : '' }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "glossary_csv",
+              "inputDataFieldName": "={{ $binary.glossary_csv ? 'glossary_csv' : '' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "http-prep-pdf",
+      "name": "HTTP Prep PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        560
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.PATENT_QA_URL || 'http://patent-qa:8000').replace(/\\/+$/, '') }}/prep-pdf",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "pdf",
+              "inputDataFieldName": "primary_file"
+            },
+            {
+              "parameterType": "formData",
+              "name": "ocr",
+              "value": "={{ Array.isArray($json.enable_ocr) ? $json.enable_ocr.length > 0 : Boolean($json.enable_ocr) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "format-audit-output",
+      "name": "Format Audit Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst counts = data.counts_by_severity || {};\nconst findings = Array.isArray(data.findings) ? data.findings : [];\nconst rawInput = String(data.input_description || 'patent_qa');\nconst safeStem = rawInput\n  .replace(/\\.(sdlxliff|docx)$/i, '')\n  .replace(/[^a-zA-Z0-9._-]+/g, '_')\n  .replace(/^_+|_+$/g, '') || 'patent_qa';\n\nconst summaryLines = [\n  `Input: ${rawInput}`,\n  `Segments / Blocks Checked: ${data.total_segments ?? 0}`,\n  `Locked Segments Skipped: ${data.locked_segments_skipped ?? 0}`,\n  `Track Changes Detected: ${data.has_tracked_changes ? 'Yes' : 'No'}`,\n  '',\n  'Severity Counts:',\n  `- CRITICAL_SCOPE: ${counts.CRITICAL_SCOPE ?? 0}`,\n  `- NUMERAL_MISMATCH: ${counts.NUMERAL_MISMATCH ?? 0}`,\n  `- UNIT_OR_MATH: ${counts.UNIT_OR_MATH ?? 0}`,\n  `- TERMINOLOGY: ${counts.TERMINOLOGY ?? 0}`,\n  `- INFO: ${counts.INFO ?? 0}`,\n  '',\n  `Total Findings: ${findings.length}`,\n];\n\nif (findings.length > 0) {\n  summaryLines.push('', 'Top Findings Preview:');\n  for (const f of findings.slice(0, 5)) {\n    summaryLines.push(`- [${f.severity}] (${f.location_id}) ${f.check_type}: ${f.message}`);\n  }\n}\n\nconst mdContent = String(data.markdown || '# Patent QA Audit Report\\n');\nconst csvContent = String(data.csv || 'severity,check_type,location_id,message,source_quote,target_quote\\n');\n\nconst reportMd = await this.helpers.prepareBinaryData(\n  Buffer.from(mdContent, 'utf8'),\n  `${safeStem}_qa_report.md`,\n  'text/markdown; charset=utf-8',\n);\nconst reportCsv = await this.helpers.prepareBinaryData(\n  Buffer.from(csvContent, 'utf8'),\n  `${safeStem}_qa_report.csv`,\n  'text/csv; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `Patent QA Complete (${findings.length} finding${findings.length === 1 ? '' : 's'})`,\n      completion_message: summaryLines.join('\\n'),\n      counts_by_severity: counts,\n      total_findings: findings.length,\n    },\n    binary: {\n      report_md: reportMd,\n      report_csv: reportCsv,\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "format-pdf-output",
+      "name": "Format PDF Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst filename = String(data.filename || 'document.pdf');\nconst safeStem = filename\n  .replace(/\\.pdf$/i, '')\n  .replace(/[^a-zA-Z0-9._-]+/g, '_')\n  .replace(/^_+|_+$/g, '') || 'document';\nconst markdown = String(data.markdown || '');\nconst ocrLabel = data.ocr_enabled ? 'Enabled' : 'Disabled (digital PDF)';\n\nconst reportMd = await this.helpers.prepareBinaryData(\n  Buffer.from(markdown, 'utf8'),\n  `${safeStem}.md`,\n  'text/markdown; charset=utf-8',\n);\n\nreturn [\n  {\n    json: {\n      completion_title: `PDF Preprocessed: ${filename}`,\n      completion_message: [\n        `Source PDF: ${filename}`,\n        `CPU OCR: ${ocrLabel}`,\n        `Extracted Markdown size: ${markdown.length} characters`,\n        '',\n        'Your cleaned Markdown file is attached for download.',\n      ].join('\\n'),\n    },\n    binary: {\n      report_md: reportMd,\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "format-error-response",
+      "name": "Format Error Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        740
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst err = raw.error || raw;\nconst statusCode = err.status || err.httpCode || raw.statusCode || 'Request Error';\nlet detail = err.description || err.message || raw.message || 'The Patent QA service returned an error.';\n\nif (typeof detail === 'string' && detail.trim().startsWith('{')) {\n  try {\n    const parsed = JSON.parse(detail);\n    if (parsed && parsed.detail) {\n      detail = String(parsed.detail);\n    }\n  } catch {\n    // Keep raw string detail\n  }\n}\n\nreturn [\n  {\n    json: {\n      completion_title: `Patent QA Error (${statusCode})`,\n      completion_message: [\n        `Status: ${statusCode}`,\n        `Details: ${detail}`,\n        '',\n        'Please verify your selected mode, file extensions (.sdlxliff, .docx, .csv, .pdf), and that the patent-qa container is reachable on the Coolify Docker network.',\n      ].join('\\n'),\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "form-ending-audit",
+      "name": "Form Ending: Audit Report",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        240
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "returnBinary",
+        "completionTitle": "={{ $json.completion_title }}",
+        "completionMessage": "={{ $json.completion_message }}",
+        "inputDataFieldName": "report_md, report_csv",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "form-ending-pdf",
+      "name": "Form Ending: PDF Markdown",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "returnBinary",
+        "completionTitle": "={{ $json.completion_title }}",
+        "completionMessage": "={{ $json.completion_message }}",
+        "inputDataFieldName": "report_md",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "form-ending-error",
+      "name": "Form Ending: Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        740
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "={{ $json.completion_title }}",
+        "completionMessage": "={{ $json.completion_message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Patent QA Form": {
+      "main": [
+        [
+          {
+            "node": "Route by Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Mode": {
+      "main": [
+        [
+          {
+            "node": "HTTP Audit SDLXLIFF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Audit Paired DOCX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Prep PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Audit SDLXLIFF": {
+      "main": [
+        [
+          {
+            "node": "Format Audit Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Audit Paired DOCX": {
+      "main": [
+        [
+          {
+            "node": "Format Audit Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Prep PDF": {
+      "main": [
+        [
+          {
+            "node": "Format PDF Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Audit Output": {
+      "main": [
+        [
+          {
+            "node": "Form Ending: Audit Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format PDF Output": {
+      "main": [
+        [
+          {
+            "node": "Form Ending: PDF Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Response": {
+      "main": [
+        [
+          {
+            "node": "Form Ending: Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
